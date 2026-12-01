@@ -14,8 +14,9 @@ export const config = {
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
-  geminiRequestTimeoutMs: positiveInteger(process.env.GEMINI_REQUEST_TIMEOUT_MS, 25_000, 60_000),
-  geminiMaxOutputTokens: Math.max(768, positiveInteger(process.env.GEMINI_MAX_OUTPUT_TOKENS, 2_048, 2_048)),
+  geminiRequestTimeoutMs: positiveInteger(process.env.GEMINI_REQUEST_TIMEOUT_MS, 25000, 60000),
+  geminiMaxOutputTokens: Math.max(768, positiveInteger(process.env.GEMINI_MAX_OUTPUT_TOKENS, 2048, 2048)),
   localModelUrl: process.env.LOCAL_MODEL_URL || 'http://localhost:11434',
   localModelName: process.env.LOCAL_MODEL_NAME || 'llama3.1:8b',
+  jwtSecret: process.env.JWT_SECRET || 'dev-secret-key-change-me',
 }

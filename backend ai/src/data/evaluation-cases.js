@@ -116,40 +116,6 @@ export const javaEvaluationCases = {
     ],
   },
 
-  'arrays-assignment-2': {
-    title: 'Rotate Array Right by K',
-    topic: 'Arrays',
-    difficulty: 'intermediate',
-    entrypoint: 'Solution.rotate(int[], int)',
-    methodName: 'rotate',
-    starterCode: `class Solution {
-    public void rotate(int[] values, int k) {
-        if (values == null || values.length <= 1) return;
-        k = k % values.length;
-        reverse(values, 0, values.length - 1);
-        reverse(values, 0, k - 1);
-        reverse(values, k, values.length - 1);
-    }
-    private void reverse(int[] nums, int start, int end) {
-        while (start < end) {
-            int temp = nums[start];
-            nums[start] = nums[end];
-            nums[end] = temp;
-            start++;
-            end--;
-        }
-    }
-}`,
-    samples: [
-      { input: { values: [1, 2, 3, 4, 5], k: 2 }, expected: '[4, 5, 1, 2, 3]' },
-    ],
-    additional: [
-      { input: { values: [1, 2, 3], k: 0 }, expected: '[1, 2, 3]' },
-      { input: { values: [1, 2, 3], k: 3 }, expected: '[1, 2, 3]' },
-      { input: { values: [-1, -100, 3, 99], k: 2 }, expected: '[3, 99, -1, -100]' },
-    ],
-  },
-
   'arrays-assignment-3': {
     title: 'Product of Array Except Self',
     topic: 'Arrays',

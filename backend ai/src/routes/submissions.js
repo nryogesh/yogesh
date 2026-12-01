@@ -1,6 +1,7 @@
 import express from 'express'
-import { dsaTopics } from '../data/topics.js'
+import { assignmentExtensions } from '../data/assignment-extensions.js'
 import { javaEvaluationCases } from '../data/evaluation-cases.js'
+import { dsaTopics } from '../data/topics.js'
 import { SubmissionInputError } from '../models/submission.js'
 import { getJavaSubmissionSolution, getJavaSubmissionStarter, SubmissionService } from '../services/submission-service.js'
 
@@ -9,18 +10,18 @@ function createSubmissionsRouter(submissionService = new SubmissionService()) {
 
   router.get('/:assignmentId', async (request, response) => {
     const assignmentId = request.params.assignmentId
-    const assignment = dsaTopics
-      .filter((topic) => topic.status === 'published')
-      .flatMap((topic) => topic.assignments)
-      .find((item) => item.id === assignmentId)
+    const assignment = [
+      ...dsaTopics.filter((topic) => topic.status === 'published').flatMap((topic) => topic.assignments),
+      ...Object.values(assignmentExtensions).flat(),
+    ].find((item) => item.id === assignmentId)
 
     const fixture = javaEvaluationCases[assignmentId]
 
     if (!assignment && !fixture) {
-      return response.status(404).json({ success: false, error: 'Assignment was not found' })
+      return response.status(404).json({ success: false, error: 'Published assignment was not found' })
     }
 
-    const starterCode = getJavaSubmissionStarter(assignmentId)
+    const starterCode = fixture ? getJavaSubmissionStarter(assignmentId) : null
     const evaluationStatus = await submissionService.getEvaluationStatus(assignmentId)
 
     return response.json({
