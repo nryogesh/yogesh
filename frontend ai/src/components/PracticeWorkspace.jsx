@@ -409,7 +409,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
     fetchSubmissionStarter(problem.id)
       .then((data) => {
         if (!active) return
-        const nextStarter = data.starterCode || ''
+        const nextStarter = data.languageStarters?.[selectedLanguage] || data.starterCode || ''
         setStarterCode(nextStarter)
         setSourceCode(nextStarter)
         setEvaluationAvailable(data.evaluationAvailable === true)
@@ -425,7 +425,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
     return () => {
       active = false
     }
-  }, [problem.id])
+  }, [problem.id, selectedLanguage])
 
   const handleRun = async () => {
     setIsRunning(true)
@@ -541,15 +541,14 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
             onChange={(event) => setSelectedLanguage(event.target.value)}
             style={{ background: '#1f1f23', padding: '5px 8px', border: '1px solid #3f3f46', borderRadius: '4px', color: '#fbbf24', fontWeight: 600 }}
           >
-            <option value="java">Java 17 (available)</option>
-            <option value="python" disabled>Python (execution unavailable)</option>
-            <option value="c" disabled>C (execution unavailable)</option>
-            <option value="cpp" disabled>C++ (execution unavailable)</option>
-            <option value="javascript" disabled>JavaScript (execution unavailable)</option>
+            <option value="java">Java 21 (Run + Submit)</option>
+            <option value="python">Python 3.12 (Run + Submit)</option>
+            <option value="c">C / GCC 14 (Run + Submit)</option>
+            <option value="cpp">C++ / GCC 14 (Run + Submit)</option>
           </select>
         </div>
       </div>
-      <p id="practice-language-help" className="practice-language-help">Only Java is enabled because the current evaluator supports Java submissions. Other languages are disabled, not simulated.</p>
+      <p id="practice-language-help" className="practice-language-help">Run and Submit execute isolated source in Docker. Submit reports passed and failed fixture results.</p>
 
       {/* Split Workspace Layout */}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 1fr) minmax(360px, 1.15fr)', gap: '16px', alignItems: 'start' }}>

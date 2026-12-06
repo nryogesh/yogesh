@@ -5,7 +5,7 @@ import { buildSubmissionInput, SubmissionInputError } from '../models/submission
 
 const MAX_ACTIVE_EVALUATIONS = 4
 const MAX_WORKER_RESPONSE_BYTES = 32000
-const SUPPORTED_EVALUATION_ASSIGNMENTS = new Set(['pf-assignment-1'])
+const SUPPORTED_EVALUATION_ASSIGNMENTS = new Set(Object.keys(javaEvaluationCases))
 
 function isLoopbackUrl(url = '') {
   try {
@@ -88,7 +88,7 @@ export class SubmissionService {
 
       return {
         available: true,
-        message: 'Automated Java 17 evaluation is ready.',
+        message: `Automated ${fixture.entrypoint ? 'Java 21' : 'language'} evaluation is ready.`,
       }
     } catch (error) {
       if (isLoopbackUrl(sandboxUrl)) {
@@ -173,7 +173,7 @@ export class SubmissionService {
   }
 
   async evaluate(payload = {}) {
-    const { assignmentId, source } = buildSubmissionInput(payload)
+    const { assignmentId, source, language } = buildSubmissionInput(payload)
 
     const assignmentExists = getAssignmentsList().some((assignment) => assignment.id === assignmentId)
     if (!assignmentExists) {
@@ -221,7 +221,9 @@ export class SubmissionService {
         },
         body: JSON.stringify({
           assignmentId,
+          language: payload.language || 'java',
           entrypoint: fixture.entrypoint,
+          methodName: fixture.methodName,
           source,
           testCases,
         }),
@@ -458,6 +460,7 @@ export function getJavaSubmissionStarter(assignmentId) {
     throw new SubmissionServiceError(`Could not create a safe starter template for ${assignmentId}.`, 500)
   }
 
+
   const returnType = method[1].trim()
   const imports = fixture.starterCode
     .split(/\r?\n/)
@@ -477,6 +480,15 @@ export function getJavaSubmissionStarter(assignmentId) {
     : `// TODO: implement this method.\n        ${defaultReturn || 'return null;'}`
 
   return `${imports.length ? `${imports.join('\n')}\n\n` : ''}class Solution {\n    public ${returnType} ${methodName}(${method[2]}) {\n        ${body}\n    }\n}`
+}
+
+export function getLanguageSubmissionStarter(assignmentId, language) {
+  const fixture = javaEvaluationCases[assignmentId]
+  if (!fixture?.methodName) return null
+  if (language === 'c') return '#include <stdio.h>\n\nint main(void) {\n    // Read input from standard input and print the result.\n    return 0;\n}'
+  if (language === 'cpp') return '#include <iostream>\nusing namespace std;\n\nint main() {\n    // Read input from standard input and print the result.\n    return 0;\n}'
+  if (language === 'python') return 'import sys\n\n# Read input from sys.stdin and print the result.\n'
+  return null
 }
 
 export function getJavaSubmissionSolution(assignmentId) {

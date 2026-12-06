@@ -123,9 +123,9 @@ The frontend already points to the backend on port 3001. Ensure the frontend and
 - Keep provider credentials server-side only
 - Do not print secrets in logs
 
-## 10) Java submission evaluation
+## 10) Isolated submission execution
 
-Java source is never executed by the Express API. A separately started worker runs each supported submission in a fresh, restricted Docker container. The worker listens only on loopback and reports unavailable while Docker Desktop's daemon is stopped.
+Submitted source is never executed by the Express API. A separately started worker runs supported submissions in fresh, restricted Docker containers. The worker listens only on loopback and reports unavailable while Docker Desktop's daemon is stopped.
 
 ### Local Docker Desktop setup (Windows)
 
@@ -159,9 +159,17 @@ Java source is never executed by the Express API. A separately started worker ru
 
 6. Start the existing frontend and API normally. The assignment starter endpoint checks the authenticated worker health endpoint before enabling evaluation.
 
-The worker is deliberately not part of the root `npm run dev` command: frontend and API development can continue when Docker is stopped, and submission remains disabled until the separate worker is healthy. The worker requires Node.js, Docker Desktop with a running daemon, and the JDK image above. It requires a token at least 32 characters long and binds only to `127.0.0.1`.
+The worker is deliberately not part of the root `npm run dev` command: frontend and API development can continue when Docker is stopped, and submission remains disabled until the separate worker is healthy. The worker requires Node.js, Docker Desktop with a running daemon, and pinned runtime images. It requires a token at least 32 characters long and binds only to `127.0.0.1`.
 
-The current worker supports only the existing `pf-assignment-1` fixture and its `Solution.sum(int[])` entrypoint. Other assignments remain unavailable until evaluation fixtures and a matching evaluator are authored.
+Run adapters:
+
+- Java: `eclipse-temurin:21-jdk-jammy`
+- C and C++: `gcc:14.2.0`
+- Python: `python:3.12-slim`
+
+Java Submit evaluation is the only full hidden-test mode currently registered. C, C++, and Python Run execution is isolated and custom-input driven. Unsupported Submit modes are rejected explicitly rather than simulated.
+
+The Java worker currently supports the existing `pf-assignment-1` fixture and its `Solution.sum(int[])` entrypoint for Run and Submit. Other assignments remain unavailable until evaluation fixtures and matching evaluators are authored. C, C++, and Python Run requests execute arbitrary source without host-process fallback.
 
 Each submission gets a disposable container with the fixed JDK image, no network, a read-only root filesystem and source mount, a non-root user, all Linux capabilities dropped, no-new-privileges, a 256 MB memory ceiling, 0.5 CPU, a 64-process limit, bounded output, and an 8-second wall-time limit. Compiler diagnostics are reduced to safe codes and line numbers; runtime output and private test data are not returned to the browser. The container and temporary source directory are removed after each request.
 

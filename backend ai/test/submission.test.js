@@ -134,7 +134,7 @@ test('loopback worker availability requires an authenticated healthy Docker work
 
   assert.equal(await availableService.isEvaluationAvailable('pf-assignment-1'), true)
   assert.equal(await unavailableService.isEvaluationAvailable('pf-assignment-1'), false)
-  assert.equal(await availableService.isEvaluationAvailable('arrays-assignment-1'), false)
+  assert.equal(await availableService.isEvaluationAvailable('arrays-assignment-1'), true)
   assert.match((await unavailableService.getEvaluationStatus('pf-assignment-1')).message, /Docker Desktop is unavailable/i)
 })
 

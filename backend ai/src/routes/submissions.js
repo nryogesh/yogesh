@@ -3,7 +3,7 @@ import { assignmentExtensions } from '../data/assignment-extensions.js'
 import { javaEvaluationCases } from '../data/evaluation-cases.js'
 import { dsaTopics } from '../data/topics.js'
 import { SubmissionInputError } from '../models/submission.js'
-import { getJavaSubmissionSolution, getJavaSubmissionStarter, SubmissionService } from '../services/submission-service.js'
+import { getJavaSubmissionSolution, getJavaSubmissionStarter, getLanguageSubmissionStarter, SubmissionService } from '../services/submission-service.js'
 
 function createSubmissionsRouter(submissionService = new SubmissionService()) {
   const router = express.Router()
@@ -21,7 +21,13 @@ function createSubmissionsRouter(submissionService = new SubmissionService()) {
       return response.status(404).json({ success: false, error: 'Published assignment was not found' })
     }
 
-    const starterCode = fixture ? getJavaSubmissionStarter(assignmentId) : null
+    const javaStarter = fixture ? getJavaSubmissionStarter(assignmentId) : null
+    const languageStarters = fixture ? {
+      java: javaStarter,
+      c: getLanguageSubmissionStarter(assignmentId, 'c'),
+      cpp: getLanguageSubmissionStarter(assignmentId, 'cpp'),
+      python: getLanguageSubmissionStarter(assignmentId, 'python'),
+    } : null
     const evaluationStatus = await submissionService.getEvaluationStatus(assignmentId)
 
     return response.json({
@@ -32,7 +38,8 @@ function createSubmissionsRouter(submissionService = new SubmissionService()) {
       hasTests: Boolean(fixture),
       evaluationAvailable: evaluationStatus.available,
       evaluationMessage: evaluationStatus.message,
-      starterCode,
+      starterCode: javaStarter,
+      languageStarters,
       samples: fixture?.samples || [],
     })
   })

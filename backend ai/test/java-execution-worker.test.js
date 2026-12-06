@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import express from 'express'
 import {
   createJavaWorkerApp,
+  evaluateLanguageRequest,
   evaluateJavaRequest,
   WorkerInputError,
 } from '../src/worker/java-execution-worker.js'
@@ -14,6 +15,7 @@ const request = {
   assignmentId: 'pf-assignment-1',
   source: 'class Solution { public int sum(int[] values) { return 0; } }',
   entrypoint: 'Solution.sum(int[])',
+  methodName: 'sum',
   testCases: [
     { visibility: 'sample', input: { values: [3, 5, 7] }, expected: 15 },
     { visibility: 'additional', input: { values: [] }, expected: 0 },
@@ -121,6 +123,29 @@ test('worker preserves incorrect-answer results for the backend evaluator', asyn
       if (args[0] === 'exec' && args[2] === 'java') return dockerSuccess('__DSA_RESULT_incorrect__1010\n')
       return dockerSuccess()
     },
+  })
+
+  test('C, C++, and Python submit evaluation compare real process output', async () => {
+    for (const language of ['c', 'cpp', 'python']) {
+      let calls = 0
+      const result = await evaluateLanguageRequest({
+        language,
+        source: language === 'python' ? 'print(15)' : 'int main(void){ puts("15"); return 0; }',
+        testCases: [
+          { visibility: 'sample', input: { values: [3, 5, 7] }, expected: '15' },
+          { visibility: 'additional', input: { values: [1, 2, 3] }, expected: '6' },
+        ],
+      }, {
+        dockerCommand: async (args) => {
+          calls++
+          if (args.join(' ').includes('input-0.txt')) return dockerSuccess('15\n')
+          return dockerSuccess('6\n')
+        },
+      })
+      assert.equal(result.status, 'completed')
+      assert.equal(result.results.length, 2)
+      assert.equal(calls, 2)
+    }
   })
 
   assert.deepEqual(result, {
