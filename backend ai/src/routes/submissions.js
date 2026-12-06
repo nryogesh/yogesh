@@ -56,6 +56,7 @@ function createSubmissionsRouter(submissionService = new SubmissionService()) {
         assignmentId: request.params.assignmentId,
         source: request.body?.source,
         customInput: request.body?.customInput,
+        language: request.body?.language,
       })
       return response.json({ success: true, ...result })
     } catch (error) {
@@ -75,6 +76,7 @@ function createSubmissionsRouter(submissionService = new SubmissionService()) {
       const result = await submissionService.evaluate({
         assignmentId: request.params.assignmentId,
         source: request.body?.source,
+        language: request.body?.language,
       })
       return response.json({ success: true, ...result })
     } catch (error) {

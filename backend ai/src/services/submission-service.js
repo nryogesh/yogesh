@@ -2,7 +2,6 @@ import { assignmentExtensions } from '../data/assignment-extensions.js'
 import { javaEvaluationCases } from '../data/evaluation-cases.js'
 import { dsaTopics } from '../data/topics.js'
 import { buildSubmissionInput, SubmissionInputError } from '../models/submission.js'
-import { JavaRunner } from './java-runner.js'
 
 const MAX_ACTIVE_EVALUATIONS = 4
 const MAX_WORKER_RESPONSE_BYTES = 32000
@@ -111,7 +110,7 @@ export class SubmissionService {
   }
 
   async run(payload = {}) {
-    const { assignmentId, source } = buildSubmissionInput(payload)
+    const { assignmentId, source, language } = buildSubmissionInput(payload)
     const customInput = payload.customInput ?? null
 
     const assignmentExists = getAssignmentsList().some((assignment) => assignment.id === assignmentId)
@@ -119,11 +118,58 @@ export class SubmissionService {
       throw new SubmissionInputError('Published assignment was not found', 404)
     }
 
-    if (!javaEvaluationCases[assignmentId] || !SUPPORTED_EVALUATION_ASSIGNMENTS.has(assignmentId)) {
-      throw new SubmissionInputError('Evaluation tests are not available for this assignment yet', 501)
+    if (!javaEvaluationCases[assignmentId]) {
+      throw new SubmissionInputError('Execution tests are not available for this assignment yet', 501)
+    }
+    if (language === 'java' && !SUPPORTED_EVALUATION_ASSIGNMENTS.has(assignmentId)) {
+      throw new SubmissionInputError('Java evaluation tests are not available for this assignment yet', 501)
     }
 
-    return await JavaRunner.run({ assignmentId, source, customInput })
+    const sandboxUrl = this.getSandboxUrl()
+    if (!sandboxUrl || !this.getSandboxToken()) {
+      throw new SubmissionServiceError('Execution service unavailable. Configure and start the isolated Java worker.', 503)
+    }
+    if (sandboxUrl.startsWith('http://') && !isLoopbackUrl(sandboxUrl)) {
+      throw new SubmissionServiceError('Remote Java execution requires HTTPS for secure transport.', 503)
+    }
+
+    try {
+      const endpoint = language === 'java' ? '/run' : '/execute'
+      const response = await this.fetchImpl(`${sandboxUrl.replace(/\/$/, '')}${endpoint}`, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.getSandboxToken()}`,
+        },
+        body: JSON.stringify(language === 'java' ? {
+          assignmentId,
+          language,
+          entrypoint: javaEvaluationCases[assignmentId].entrypoint,
+          source,
+          customInput,
+        } : {
+          assignmentId,
+          language,
+          source,
+          customInput,
+        }),
+      })
+      if (!response || response.ok === false) {
+        const errorText = await this.readWorkerError(response)
+        throw new SubmissionServiceError(errorText || 'The Java execution service is unavailable.', response?.status || 502)
+      }
+      const body = await response.text()
+      if (body.length > MAX_WORKER_RESPONSE_BYTES) {
+        throw new SubmissionServiceError('The Java execution service returned an oversized response.', 502)
+      }
+      const result = JSON.parse(body)
+      return this.normalizeRunResult(result)
+    } catch (error) {
+      if (error instanceof SubmissionServiceError) throw error
+      if (error instanceof SyntaxError) throw new SubmissionServiceError('The Java execution service returned an invalid response.', 502)
+      throw new SubmissionServiceError('The Java execution service could not be reached.', 502)
+    }
   }
 
   async evaluate(payload = {}) {
@@ -250,22 +296,40 @@ export class SubmissionService {
 
       return {
         status: 'compile_error',
+        passed: false,
+        passedTests: 0,
+        totalTests: Array.isArray(result.totalTests) ? result.totalTests.length : 0,
+        executionTimeMs: 0,
+        results: [],
         diagnostics,
         feedback: 'Compilation failed. Fix the highlighted Java errors and try again.',
+        message: 'Compilation failed.',
       }
     }
 
     if (result?.status === 'runtime_error') {
       return {
         status: 'runtime_error',
+        passed: false,
+        passedTests: 0,
+        totalTests: 0,
+        executionTimeMs: 0,
+        results: [],
         feedback: 'The program hit a runtime error. Check the edge cases and input handling in your solution.',
+        message: 'The program hit a runtime error.',
       }
     }
 
-    if (result?.status === 'timeout') {
+    if (result?.status === 'timeout' || result?.status === 'time_limit_exceeded') {
       return {
-        status: 'timeout',
+        status: 'time_limit_exceeded',
+        passed: false,
+        passedTests: 0,
+        totalTests: 0,
+        executionTimeMs: 8000,
+        results: [],
         feedback: 'The solution exceeded the time limit during execution.',
+        message: 'The solution exceeded the time limit.',
       }
     }
 
@@ -287,15 +351,84 @@ export class SubmissionService {
       return {
         status: passed ? 'passed' : 'failed',
         passed,
+        passedTests: allResults.filter((item) => item?.passed === true).length,
+        totalTests: allResults.length,
+        executionTimeMs: Number.isFinite(result.executionTimeMs) ? result.executionTimeMs : 0,
+        results: allResults.map((item, index) => ({
+          passed: item?.passed === true,
+          testNumber: index + 1,
+        })),
         sampleTests,
         additionalTestsPassed,
         feedback: passed
           ? 'All visible checks passed.'
           : (sampleTests.passed === sampleTests.total ? 'Some additional checks failed. Review your method for edge cases.' : 'The sample checks failed. Re-check your core logic and output format.'),
+        message: passed ? 'All checks passed.' : 'One or more checks failed.',
       }
     }
 
     throw new SubmissionServiceError('The Java evaluation service returned an invalid result payload.', 502)
+  }
+
+  normalizeRunResult(result) {
+    if (result?.status === 'compile_error') {
+      const diagnostics = Array.isArray(result.diagnostics) ? result.diagnostics.slice(0, 3).map((entry) => ({
+        line: Number(entry?.line) || null,
+        message: this.sanitizeCompilerMessage(entry),
+      })) : []
+      return {
+        status: 'compile_error',
+        passed: false,
+        passedTests: 0,
+        totalTests: 0,
+        executionTimeMs: 0,
+        results: [],
+        output: '',
+        diagnostics,
+        feedback: 'Compilation failed. Fix the highlighted Java errors and try again.',
+        message: 'Compilation failed.',
+      }
+    }
+    if (result?.status === 'runtime_error') {
+      return {
+        status: 'runtime_error',
+        passed: false,
+        passedTests: 0,
+        totalTests: 0,
+        executionTimeMs: 0,
+        results: [],
+        output: '',
+        feedback: 'The program hit a runtime error.',
+        message: 'Runtime error.',
+      }
+    }
+    if (result?.status === 'timeout' || result?.status === 'time_limit_exceeded') {
+      return {
+        status: 'time_limit_exceeded',
+        passed: false,
+        passedTests: 0,
+        totalTests: 0,
+        executionTimeMs: 8000,
+        results: [],
+        output: '',
+        feedback: 'The solution exceeded the time limit.',
+        message: 'Time limit exceeded.',
+      }
+    }
+    if (result?.status === 'completed' || result?.status === 'passed') {
+      return {
+        status: 'passed',
+        passed: true,
+        passedTests: 1,
+        totalTests: 1,
+        executionTimeMs: Number.isFinite(result.executionTimeMs) ? result.executionTimeMs : 0,
+        results: [],
+        output: typeof result.output === 'string' ? result.output.slice(0, 16000) : '',
+        feedback: 'The program executed successfully.',
+        message: 'Execution completed.',
+      }
+    }
+    throw new SubmissionServiceError('The Java execution service returned an invalid response.', 502)
   }
 
   sanitizeCompilerMessage(entry = {}) {

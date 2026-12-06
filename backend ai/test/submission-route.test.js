@@ -174,7 +174,7 @@ test('evaluation route rejects invalid Java source', async () => {
 
     assert.equal(response.status, 400)
     assert.equal(payload.success, false)
-    assert.match(payload.error, /non-empty Java string/)
+    assert.match(payload.error, /non-empty source string/)
     assert.doesNotMatch(JSON.stringify(payload), /referenceSolution|testCases|expectedOutput/)
   })
 })

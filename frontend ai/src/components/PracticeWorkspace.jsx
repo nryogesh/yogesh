@@ -401,6 +401,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
   const [errorNotice, setErrorNotice] = useState('')
   const [activeTestCaseIdx, setActiveTestCaseIdx] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [selectedLanguage, setSelectedLanguage] = useState('java')
 
   useEffect(() => {
     let active = true
@@ -432,7 +433,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
     setRunResult(null)
     setEvaluationResult(null)
     try {
-      const res = await runJavaAssignment(problem.id, sourceCode, showCustomInput ? customInput : null)
+      const res = await runJavaAssignment(problem.id, sourceCode, showCustomInput ? customInput : null, selectedLanguage)
       setRunResult(res)
     } catch (err) {
       setErrorNotice(err.message || 'Run execution failed.')
@@ -447,7 +448,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
     setRunResult(null)
     setEvaluationResult(null)
     try {
-      const res = await submitJavaAssignment(problem.id, sourceCode)
+      const res = await submitJavaAssignment(problem.id, sourceCode, selectedLanguage)
       setEvaluationResult(res)
       saveLearningProgress(recordAssignmentAttempt(loadLearningProgress(), problem.id, res))
 
@@ -533,7 +534,13 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <label htmlFor="practice-language" style={{ fontSize: '12px', color: '#a1a1aa' }}>Language</label>
-          <select id="practice-language" aria-describedby="practice-language-help" defaultValue="java" style={{ background: '#1f1f23', padding: '5px 8px', border: '1px solid #3f3f46', borderRadius: '4px', color: '#fbbf24', fontWeight: 600 }}>
+          <select
+            id="practice-language"
+            aria-describedby="practice-language-help"
+            value={selectedLanguage}
+            onChange={(event) => setSelectedLanguage(event.target.value)}
+            style={{ background: '#1f1f23', padding: '5px 8px', border: '1px solid #3f3f46', borderRadius: '4px', color: '#fbbf24', fontWeight: 600 }}
+          >
             <option value="java">Java 17 (available)</option>
             <option value="python" disabled>Python (execution unavailable)</option>
             <option value="c" disabled>C (execution unavailable)</option>
@@ -900,15 +907,15 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
                         fontSize: '13px',
                         fontWeight: 700,
                         background:
-                          (evaluationResult?.status === 'Accepted' || runResult?.passed)
+                          (evaluationResult?.status === 'passed' || runResult?.status === 'passed')
                             ? 'rgba(16, 185, 129, 0.2)'
-                            : (evaluationResult?.status === 'Compilation Error' || runResult?.status === 'Compilation Error')
+                            : (evaluationResult?.status === 'compile_error' || runResult?.status === 'compile_error')
                               ? 'rgba(251, 191, 36, 0.2)'
                               : 'rgba(244, 63, 94, 0.2)',
                         color:
-                          (evaluationResult?.status === 'Accepted' || runResult?.passed)
+                          (evaluationResult?.status === 'passed' || runResult?.status === 'passed')
                             ? '#86efac'
-                            : (evaluationResult?.status === 'Compilation Error' || runResult?.status === 'Compilation Error')
+                            : (evaluationResult?.status === 'compile_error' || runResult?.status === 'compile_error')
                               ? '#fbbf24'
                               : '#fca5a5',
                       }}

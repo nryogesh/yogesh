@@ -12,6 +12,7 @@ test('submission validation rejects malformed and oversized source', () => {
   assert.deepEqual(buildSubmissionInput({ assignmentId: 'pf-assignment-1', source: 'class Solution {}' }), {
     assignmentId: 'pf-assignment-1',
     source: 'class Solution {}',
+    language: 'java',
   })
 })
 
@@ -93,7 +94,7 @@ test('runtime errors and execution timeouts return bounded feedback', async () =
 
   assert.equal(runtime.status, 'runtime_error')
   assert.doesNotMatch(JSON.stringify(runtime), /secret worker output/)
-  assert.equal(timeout.status, 'timeout')
+  assert.equal(timeout.status, 'time_limit_exceeded')
   assert.match(timeout.feedback, /time limit/i)
 })
 

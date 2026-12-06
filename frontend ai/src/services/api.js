@@ -142,11 +142,11 @@ export async function fetchSubmissionSolution(assignmentId) {
   return data
 }
 
-export async function runJavaAssignment(assignmentId, source, customInput = null) {
+export async function runJavaAssignment(assignmentId, source, customInput = null, language = 'java') {
   const response = await apiFetch(`/api/submissions/${encodeURIComponent(assignmentId)}/run`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, customInput }),
+    body: JSON.stringify({ source, customInput, language }),
   })
   const data = await response.json().catch(() => null)
 
@@ -157,11 +157,11 @@ export async function runJavaAssignment(assignmentId, source, customInput = null
   return data
 }
 
-export async function submitJavaAssignment(assignmentId, source) {
+export async function submitJavaAssignment(assignmentId, source, language = 'java') {
   const response = await apiFetch(`/api/submissions/${encodeURIComponent(assignmentId)}/evaluate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source }),
+    body: JSON.stringify({ source, language }),
   })
   const data = await response.json().catch(() => null)
 
