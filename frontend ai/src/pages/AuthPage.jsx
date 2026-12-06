@@ -1,23 +1,27 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, BrainCircuit, CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react'
-import { authenticateDemoUser, DEMO_CREDENTIALS } from '../services/demo-auth'
-import { createDefaultDemoProfile, saveLearnerProfile } from '../services/learner-profile'
+import { DEMO_CREDENTIALS } from '../services/demo-auth'
+import { loginWithDemoCredentials } from '../services/api'
+import { createDefaultDemoProfile, saveAuthToken, saveLearnerProfile } from '../services/learner-profile'
 import './Auth.css'
 import './AuthLogin.css'
 
 export default function AuthPage({ mode }) {
   const isSignup = mode === 'signup'
   const navigate = useNavigate()
+  const location = useLocation()
   const [userId, setUserId] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [displayName, setDisplayName] = useState('')
   const [learningGoal, setLearningGoal] = useState('Master Java Data Structures & Algorithms for Technical Interviews')
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
-  const signIn = (event) => {
+  const signIn = async (event) => {
     event.preventDefault()
+    if (submitting) return
     setError('')
 
     if (!userId.trim() || !password) {
@@ -25,17 +29,23 @@ export default function AuthPage({ mode }) {
       return
     }
 
-    if (!authenticateDemoUser(userId, password)) {
-      setError('The User ID or password is incorrect. Use the demo credentials shown below.')
-      return
-    }
-
+    setSubmitting(true)
     try {
+      const authResult = await loginWithDemoCredentials({ userId, password })
+      saveAuthToken(authResult.token)
       createDefaultDemoProfile(isSignup && displayName.trim() ? displayName.trim() : 'Alex Rivers')
       if (isSignup && learningGoal.trim()) saveLearnerProfile({ learningGoal })
-      navigate('/', { replace: true })
-    } catch (profileError) {
-      setError(profileError.message || 'Could not initialize demo profile.')
+
+      const destination = typeof location.state?.from === 'string' &&
+        location.state.from !== '/login' &&
+        location.state.from !== '/signup'
+        ? location.state.from
+        : '/'
+      navigate(destination, { replace: true })
+    } catch (authError) {
+      setError(authError.message || 'The User ID or password is incorrect. Use the demo credentials shown below.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -80,6 +90,7 @@ export default function AuthPage({ mode }) {
               value={userId}
               onChange={(event) => setUserId(event.target.value)}
               aria-invalid={Boolean(error)}
+              disabled={submitting}
               required
             />
           </div>
@@ -94,6 +105,7 @@ export default function AuthPage({ mode }) {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 aria-invalid={Boolean(error)}
+                disabled={submitting}
                 required
               />
               <button
@@ -119,6 +131,7 @@ export default function AuthPage({ mode }) {
                   maxLength={60}
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
+                  disabled={submitting}
                 />
               </div>
               <div className="auth-field">
@@ -130,13 +143,14 @@ export default function AuthPage({ mode }) {
                   maxLength={120}
                   value={learningGoal}
                   onChange={(event) => setLearningGoal(event.target.value)}
+                  disabled={submitting}
                 />
               </div>
             </>
           )}
 
-          <button className="primary-button auth-submit" type="submit">
-            {isSignup ? 'Login and Save Profile' : 'Login'} <ArrowRight size={16} />
+          <button className="primary-button auth-submit" type="submit" disabled={submitting}>
+            {submitting ? 'Signing in...' : isSignup ? 'Login and Save Profile' : 'Login'} <ArrowRight size={16} />
           </button>
         </form>
 

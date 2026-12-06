@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'dsa-mentor-learner-profile'
+const AUTH_TOKEN_KEY = 'dsa-mentor-auth-token'
 const CHANGE_EVENT = 'dsa-mentor-profile-change'
 
 export const DEFAULT_DEMO_PROFILE = {
@@ -22,8 +23,94 @@ export const DEFAULT_DEMO_PROFILE = {
   realActivity: [],
 }
 
+function getStorage() {
+  return typeof localStorage !== 'undefined' ? localStorage : null
+}
+
+function notifyProfileChange() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    const event = typeof Event === 'function'
+      ? new Event(CHANGE_EVENT)
+      : { type: CHANGE_EVENT }
+    window.dispatchEvent(event)
+  }
+}
+
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padding = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4))
+  const base64 = `${normalized}${padding}`
+
+  if (typeof atob === 'function') {
+    return atob(base64)
+  }
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(base64, 'base64').toString('utf8')
+  }
+  return ''
+}
+
+export function isJwtExpired(token, nowMs = Date.now()) {
+  if (typeof token !== 'string' || !token.trim()) return true
+  const parts = token.trim().split('.')
+  if (parts.length !== 3 || !parts[1]) return true
+
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1]))
+    if (!payload || typeof payload !== 'object') return true
+    if (payload.exp !== undefined) {
+      if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return true
+      return payload.exp * 1000 <= nowMs
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
+export function getAuthToken(nowMs = Date.now()) {
+  const storage = getStorage()
+  if (!storage) return null
+
+  const token = storage.getItem(AUTH_TOKEN_KEY)
+  if (!token || typeof token !== 'string') return null
+
+  if (isJwtExpired(token, nowMs)) {
+    storage.removeItem(AUTH_TOKEN_KEY)
+    return null
+  }
+
+  return token
+}
+
+export function saveAuthToken(token) {
+  if (typeof token !== 'string' || !token.trim() || isJwtExpired(token)) {
+    throw new Error('A valid authentication token is required.')
+  }
+
+  const storage = getStorage()
+  if (storage) {
+    storage.setItem(AUTH_TOKEN_KEY, token.trim())
+  }
+  notifyProfileChange()
+  return token.trim()
+}
+
+export function clearAuthToken() {
+  const storage = getStorage()
+  if (storage) {
+    storage.removeItem(AUTH_TOKEN_KEY)
+  }
+}
+
+export function hasValidAuthSession(nowMs = Date.now()) {
+  return Boolean(loadLearnerProfile() && getAuthToken(nowMs))
+}
+
 export function loadLearnerProfile() {
-  const stored = localStorage.getItem(STORAGE_KEY)
+  const storage = getStorage()
+  if (!storage) return null
+  const stored = storage.getItem(STORAGE_KEY)
   if (!stored) return null
 
   try {
@@ -69,21 +156,28 @@ export function saveLearnerProfile(updates = {}) {
     updatedAt: new Date().toISOString(),
   }
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(profile))
-  window.dispatchEvent(new Event(CHANGE_EVENT))
+  const storage = getStorage()
+  if (storage) {
+    storage.setItem(STORAGE_KEY, JSON.stringify(profile))
+  }
+  notifyProfileChange()
   return profile
 }
 
 export function createDefaultDemoProfile(customName = 'Alex Rivers') {
+  const safeName = String(customName || 'Alex Rivers').trim() || 'Alex Rivers'
   const profile = {
     ...DEFAULT_DEMO_PROFILE,
     authenticated: true,
-    displayName: customName,
-    avatarInitials: customName.split(' ').map((p) => p[0]).join('').toUpperCase().slice(0, 2),
+    displayName: safeName,
+    avatarInitials: safeName.split(' ').map((p) => p[0]).join('').toUpperCase().slice(0, 2),
     createdAt: new Date().toISOString(),
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(profile))
-  window.dispatchEvent(new Event(CHANGE_EVENT))
+  const storage = getStorage()
+  if (storage) {
+    storage.setItem(STORAGE_KEY, JSON.stringify(profile))
+  }
+  notifyProfileChange()
   return profile
 }
 
@@ -112,11 +206,19 @@ export function recordUserActivity({ type, id, title, topic, status = 'passed' }
 }
 
 export function clearLearnerProfile() {
-  localStorage.removeItem(STORAGE_KEY)
-  window.dispatchEvent(new Event(CHANGE_EVENT))
+  clearAuthToken()
+  const storage = getStorage()
+  if (storage) {
+    storage.removeItem(STORAGE_KEY)
+  }
+  notifyProfileChange()
 }
 
 export function subscribeToLearnerProfile(onChange) {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {}
+  }
+
   const handleChange = () => onChange()
   window.addEventListener(CHANGE_EVENT, handleChange)
   window.addEventListener('storage', handleChange)
