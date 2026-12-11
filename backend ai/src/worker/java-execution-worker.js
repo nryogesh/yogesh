@@ -107,23 +107,33 @@ function javaLiteral(value) {
 function javaArgs(input, entrypoint) {
   const signature = entrypoint.match(/\((.*)\)$/)?.[1] || ''
   const types = signature.split(',').map((value) => value.trim()).filter(Boolean)
-  if (types.length === 1) {
-    if (types[0] === 'String') return [{ type: 'String', expression: javaLiteral(input.s ?? '') }]
-    if (types[0] === 'int') return [{ type: 'int', expression: javaLiteral(input.n ?? input.target ?? input.amount ?? 0) }]
-    if (types[0].includes('int[]') && Array.isArray(input.values)) return [{ type: 'int[]', expression: javaLiteral(input.values) }]
-    if (types[0].includes('ListNode') || types[0].includes('TreeNode')) return [{ type: types[0].includes('ListNode') ? 'Harness.ListNode' : 'Harness.TreeNode', expression: types[0].includes('ListNode') ? 'buildList(inputValues)' : 'buildTree(inputValues)' }]
-  }
+  const arrays = Object.values(input).filter(Array.isArray)
+  const scalars = Object.values(input).filter((value) => !Array.isArray(value))
+  let arrayIndex = 0
+  let scalarIndex = 0
+
   return types.map((type) => {
-    if (type === 'String') return { type, expression: javaLiteral(input.s ?? '') }
+    if (type === 'String') {
+      const value = typeof input.s === 'string' ? input.s : scalars.find((item) => typeof item === 'string') ?? ''
+      return { type, expression: javaLiteral(value) }
+    }
     if (type === 'int') {
-      const key = Object.keys(input).find((name) => name !== 'values' && name !== 'numbers' && name !== 'coins' && name !== 'first' && name !== 'second')
-      return { type, expression: javaLiteral(input[key] ?? 0) }
+      const value = scalars.slice(scalarIndex).find((item) => Number.isInteger(item))
+      scalarIndex += 1
+      return { type, expression: javaLiteral(value ?? 0) }
     }
     if (type.includes('int[]')) {
-      const key = ['values', 'numbers', 'coins', 'first', 'second'].find((name) => Array.isArray(input[name]))
-      return { type: 'int[]', expression: javaLiteral(input[key] ?? []) }
+      const value = arrays[arrayIndex]
+      arrayIndex += 1
+      return { type: 'int[]', expression: javaLiteral(value ?? []) }
     }
-    return { type, expression: 'null' }
+    if (type.includes('ListNode') || type.includes('TreeNode')) {
+      const value = Array.isArray(input.values) ? input.values : arrays[0] || []
+      const nodeType = type.includes('ListNode') ? 'Harness.ListNode' : 'Harness.TreeNode'
+      const builder = type.includes('ListNode') ? 'buildList' : 'buildTree'
+      return { type: nodeType, expression: `${builder}(${javaLiteral(value)})` }
+    }
+    return { type, expression: javaLiteral(scalars[scalarIndex++] ?? null) }
   })
 }
 
@@ -414,6 +424,7 @@ export async function executeLanguageRequest(request, {
     const baseArgs = [
       '--rm', '--network', 'none', '--read-only',
       '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=64m',
+      '--tmpfs', '/exec:rw,exec,nosuid,nodev,size=64m',
       '--mount', `type=bind,source=${directory},target=/input,readonly`,
       '--memory', `${MAX_MEMORY_MB}m`, '--memory-swap', `${MAX_MEMORY_MB}m`,
       '--cpus', '0.5', '--pids-limit', '64', '--cap-drop', 'ALL',
@@ -423,10 +434,10 @@ export async function executeLanguageRequest(request, {
     let command
     if (request.language === 'c') {
       image = 'gcc:14.2.0'
-      command = ['gcc', '-O2', '-std=c11', '/input/main.c', '-o', '/tmp/main', '&&', 'cat', '/input/input.txt', '|', '/tmp/main']
+      command = ['gcc', '-O2', '-std=c11', '/input/main.c', '-o', '/exec/main', '&&', 'cat', '/input/input.txt', '|', '/exec/main']
     } else if (request.language === 'cpp') {
       image = 'gcc:14.2.0'
-      command = ['g++', '-O2', '-std=c++20', '/input/main.cpp', '-o', '/tmp/main', '&&', 'cat', '/input/input.txt', '|', '/tmp/main']
+      command = ['g++', '-O2', '-std=c++20', '/input/main.cpp', '-o', '/exec/main', '&&', 'cat', '/input/input.txt', '|', '/exec/main']
     } else {
       image = 'python:3.12-slim'
       command = ['python', '/input/main.py']
@@ -492,12 +503,17 @@ export async function evaluateLanguageRequest(request, {
     throw new WorkerInputError('The evaluation case list is invalid.')
   }
 
+  const startedAt = Date.now()
+  const deadline = startedAt + MAX_WALL_TIME_MS
   const directory = await mkdtemp(path.join(tempDirectory, 'dsa-language-eval-'))
   const filename = request.language === 'c' ? 'main.c' : request.language === 'cpp' ? 'main.cpp' : 'main.py'
   try {
     await writeFile(path.join(directory, filename), request.source, { encoding: 'utf8', flag: 'wx' })
     const results = []
     for (let index = 0; index < request.testCases.length; index++) {
+      const remainingTimeMs = deadline - Date.now()
+      if (remainingTimeMs <= 0) return { status: 'timeout' }
+
       const testCase = request.testCases[index]
       const stdin = languageStdin(testCase.input)
       const inputPath = path.join(directory, `input-${index}.txt`)
@@ -507,6 +523,8 @@ export async function evaluateLanguageRequest(request, {
         args = ['run', '--rm', '--network', 'none', '--read-only',
           '--memory', '256m', '--memory-swap', '256m', '--cpus', '0.5', '--pids-limit', '64',
           '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '10001:10001',
+          '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=64m',
+          '--tmpfs', '/exec:rw,exec,nosuid,nodev,size=64m',
           '--mount', `type=bind,source=${directory},target=/input,readonly`,
           '--entrypoint', '/bin/sh', 'python:3.12-slim', '-c',
           `python /input/${filename} < /input/input-${index}.txt`,
@@ -517,18 +535,30 @@ export async function evaluateLanguageRequest(request, {
         args = ['run', '--rm', '--network', 'none', '--read-only',
           '--memory', '256m', '--memory-swap', '256m', '--cpus', '0.5', '--pids-limit', '64',
           '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '10001:10001',
+          '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=64m',
+          '--tmpfs', '/exec:rw,exec,nosuid,nodev,size=64m',
           '--mount', `type=bind,source=${directory},target=/input,readonly`,
           '--entrypoint', '/bin/sh', 'gcc:14.2.0', '-c',
-          `${compiler} -O2 -std=${standard} /input/${filename} -o /tmp/main && /tmp/main < /input/input-${index}.txt`,
+          `${compiler} -O2 -std=${standard} /input/${filename} -o /exec/main && /exec/main < /input/input-${index}.txt`,
         ]
       }
-      const execution = await dockerCommand(args, { timeoutMs: MAX_WALL_TIME_MS, maxOutputBytes: MAX_OUTPUT_BYTES })
+      const execution = await dockerCommand(args, {
+        timeoutMs: Math.min(MAX_WALL_TIME_MS, remainingTimeMs),
+        maxOutputBytes: MAX_OUTPUT_BYTES,
+      })
       if (execution.timedOut) return { status: 'timeout' }
+      if (Date.now() >= deadline) return { status: 'timeout' }
       if (execution.outputLimit) return { status: 'runtime_error' }
       if (execution.failedToStart || execution.exitCode === null) throw new WorkerUnavailableError('LANGUAGE_WORKER_START_FAILED')
       if (execution.exitCode !== 0) {
-        if (!request.language.includes('python') && execution.stderr && /error:/i.test(execution.stderr)) {
-          return { status: 'compile_error', diagnostics: [{ code: 'SYNTAX_ERROR', line: null }] }
+        const compileFailure = request.language === 'python'
+          ? /SyntaxError|IndentationError/i.test(execution.stderr || '')
+          : /error:/i.test(execution.stderr || '')
+        if (compileFailure) {
+          return {
+            status: 'compile_error',
+            diagnostics: [{ code: 'SYNTAX_ERROR', line: null }],
+          }
         }
         return { status: 'runtime_error' }
       }
@@ -536,7 +566,11 @@ export async function evaluateLanguageRequest(request, {
       const expected = normalizeExecutionOutput(String(testCase.expected))
       results.push({ passed: actual === expected })
     }
-    return { status: 'completed', results }
+    return {
+      status: 'completed',
+      results,
+      executionTimeMs: Math.max(0, Date.now() - startedAt),
+    }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -597,35 +631,35 @@ export function createJavaWorkerApp({
         success: false,
         error: 'Java execution is unavailable. Start Docker Desktop and verify that its daemon is running.',
       })
+    }
+  })
 
-      app.post('/run', async (request, response) => {
-        try {
-          const result = await run(request.body)
-          return response.json(result)
-        } catch (error) {
-          if (error instanceof WorkerInputError) {
-            return response.status(400).json({ success: false, error: error.message })
-          }
-          return response.status(503).json({
-            success: false,
-            error: 'Java execution is unavailable. Start Docker Desktop and verify that its daemon is running.',
-          })
+  app.post('/run', async (request, response) => {
+    try {
+      const result = await run(request.body)
+      return response.json(result)
+    } catch (error) {
+      if (error instanceof WorkerInputError) {
+        return response.status(400).json({ success: false, error: error.message })
+      }
+      return response.status(503).json({
+        success: false,
+        error: 'Java execution is unavailable. Start Docker Desktop and verify that its daemon is running.',
+      })
+    }
+  })
 
-          app.post('/execute', async (request, response) => {
-            try {
-              const result = await execute(request.body)
-              return response.json(result)
-            } catch (error) {
-              if (error instanceof WorkerInputError) {
-                return response.status(400).json({ success: false, error: error.message })
-              }
-              return response.status(503).json({
-                success: false,
-                error: 'Language execution is unavailable. Start Docker Desktop and verify that its daemon is running.',
-              })
-            }
-          })
-        }
+  app.post('/execute', async (request, response) => {
+    try {
+      const result = await execute(request.body)
+      return response.json(result)
+    } catch (error) {
+      if (error instanceof WorkerInputError) {
+        return response.status(400).json({ success: false, error: error.message })
+      }
+      return response.status(503).json({
+        success: false,
+        error: 'Language execution is unavailable. Start Docker Desktop and verify that its daemon is running.',
       })
     }
   })

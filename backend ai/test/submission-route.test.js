@@ -183,11 +183,11 @@ test('valid assignment submission returns passed status through the route withou
   const service = new SubmissionService({
     sandboxUrl: 'https://sandbox.example.test/v1',
     sandboxToken: 'test-only-token',
-    fetchImpl: async () => ({
+    fetchImpl: async (_url, options) => ({
       ok: true,
       text: async () => JSON.stringify({
         status: 'completed',
-        results: [{ passed: true }, { passed: true }, { passed: true }, { passed: true }],
+        results: JSON.parse(options.body).testCases.map(() => ({ passed: true })),
       }),
     }),
   })
@@ -203,8 +203,43 @@ test('valid assignment submission returns passed status through the route withou
     assert.equal(payload.success, true)
     assert.equal(payload.status, 'passed')
     assert.equal(payload.passed, true)
-    assert.deepEqual(payload.sampleTests, { passed: 1, total: 1 })
+    assert.deepEqual(payload.sampleTests, { passed: 2, total: 2 })
+    assert.equal(payload.passedTests, 6)
+    assert.equal(payload.totalTests, 6)
     assert.doesNotMatch(JSON.stringify(payload), /referenceSolution|answerKey|testCases|expectedOutput|hiddenCases|grading/)
+  }, createSubmissionsRouter(service))
+})
+
+test('registered fixtures without curriculum assignments remain evaluable through the API', async () => {
+  const service = new SubmissionService({
+    sandboxUrl: 'https://sandbox.example.test',
+    sandboxToken: 'test-only-token',
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body)
+      return {
+        ok: true,
+        text: async () => JSON.stringify({
+          status: 'completed',
+          results: request.testCases.map(() => ({ passed: true })),
+        }),
+      }
+    },
+  })
+
+  await withSubmissionServer(async (baseUrl) => {
+    for (const assignmentId of ['two-sum', 'climbing-stairs', 'coin-change']) {
+      const response = await fetch(`${baseUrl}/${assignmentId}/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: 'class Solution {}' }),
+      })
+      const payload = await response.json()
+
+      assert.equal(response.status, 200, `${assignmentId} should be evaluable`)
+      assert.equal(payload.passed, true)
+      assert.equal(payload.totalTests, payload.passedTests)
+      assert.doesNotMatch(JSON.stringify(payload), /expected|values|coins|target/)
+    }
   }, createSubmissionsRouter(service))
 })
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { javaEvaluationCases } from '../src/data/evaluation-cases.js'
 import { buildSubmissionInput, SubmissionInputError } from '../src/models/submission.js'
 import { SubmissionService, SubmissionServiceError } from '../src/services/submission-service.js'
 
-const passingResults = { status: 'completed', results: [{ passed: true }, { passed: true }, { passed: true }, { passed: true }] }
+const passingResults = { status: 'completed', results: Array.from({ length: 6 }, () => ({ passed: true })) }
 const makeResponse = (payload, ok = true) => ({ ok, text: async () => JSON.stringify(payload) })
 
 test('submission validation rejects malformed and oversized source', () => {
@@ -30,14 +31,42 @@ test('passing evaluation checks samples and additional cases without returning f
   const result = await service.evaluate({ assignmentId: 'pf-assignment-1', source: 'class Solution {}' })
 
   assert.equal(result.status, 'passed')
-  assert.deepEqual(result.sampleTests, { passed: 1, total: 1 })
+  assert.deepEqual(result.sampleTests, { passed: 2, total: 2 })
   assert.equal(result.additionalTestsPassed, true)
   assert.equal(workerRequest.url, 'https://sandbox.example.test/v1/evaluate')
   assert.equal(workerRequest.options.redirect, 'error')
-  assert.equal(workerRequest.payload.testCases.length, 4)
+  assert.equal(workerRequest.payload.testCases.length, 6)
   assert.ok(workerRequest.payload.testCases.some((testCase) => testCase.visibility === 'additional'))
+  assert.equal(result.passedTests, 6)
+  assert.equal(result.totalTests, 6)
   assert.match(workerRequest.options.headers.Authorization, /^Bearer /)
   assert.doesNotMatch(JSON.stringify(result), /referenceSolution|answerKey|hidden|values|expected/)
+})
+
+test('evaluation sends all registered sample and additional cases without returning fixture data', async () => {
+  for (const [assignmentId, fixture] of Object.entries(javaEvaluationCases)) {
+    let submittedCases
+    const service = new SubmissionService({
+      sandboxUrl: 'https://sandbox.example.test',
+      sandboxToken: 'test-token',
+      fetchImpl: async (_url, options) => {
+        submittedCases = JSON.parse(options.body).testCases
+        return makeResponse({
+          status: 'completed',
+          results: submittedCases.map(() => ({ passed: true })),
+        })
+      },
+    })
+
+    const result = await service.evaluate({ assignmentId, source: fixture.starterCode })
+    const expectedTotal = fixture.samples.length + fixture.additional.length
+
+    assert.equal(submittedCases.length, expectedTotal, `${assignmentId} should evaluate every fixture case`)
+    assert.equal(result.totalTests, expectedTotal)
+    assert.equal(result.passedTests, expectedTotal)
+    assert.equal(result.sampleTests.total, fixture.samples.length)
+    assert.doesNotMatch(JSON.stringify(result), /referenceSolution|answerKey|hidden|expected|values/)
+  }
 })
 
 test('failed hidden checks return no case inputs or expected values', async () => {
@@ -46,14 +75,14 @@ test('failed hidden checks return no case inputs or expected values', async () =
     sandboxToken: 'test-token',
     fetchImpl: async () => makeResponse({
       status: 'completed',
-      results: [{ passed: true }, { passed: true }, { passed: false }, { passed: true }],
+      results: [{ passed: true }, { passed: true }, { passed: false }, { passed: true }, { passed: true }, { passed: true }],
     }),
   })
 
   const result = await service.evaluate({ assignmentId: 'pf-assignment-1', source: 'class Solution {}' })
 
   assert.equal(result.status, 'failed')
-  assert.equal(result.sampleTests.passed, 1)
+  assert.equal(result.sampleTests.passed, 2)
   assert.equal(result.additionalTestsPassed, false)
   assert.match(result.feedback, /additional checks failed/i)
   assert.doesNotMatch(JSON.stringify(result), /referenceSolution|answerKey|hidden|expected|values/)
@@ -72,6 +101,7 @@ test('compiler diagnostics are translated to safe feedback', async () => {
   const result = await service.evaluate({ assignmentId: 'pf-assignment-1', source: 'class Solution {}' })
 
   assert.equal(result.status, 'compile_error')
+  assert.equal(result.totalTests, 6)
   assert.equal(result.diagnostics[0].line, 7)
   assert.match(result.diagnostics[0].message, /cannot resolve/i)
   assert.doesNotMatch(JSON.stringify(result), /private worker path|secret/)
@@ -95,6 +125,7 @@ test('runtime errors and execution timeouts return bounded feedback', async () =
   assert.equal(runtime.status, 'runtime_error')
   assert.doesNotMatch(JSON.stringify(runtime), /secret worker output/)
   assert.equal(timeout.status, 'time_limit_exceeded')
+  assert.equal(timeout.totalTests, 6)
   assert.match(timeout.feedback, /time limit/i)
 })
 

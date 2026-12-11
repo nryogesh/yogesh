@@ -17,10 +17,21 @@ function isLoopbackUrl(url = '') {
 }
 
 function getAssignmentsList() {
-  return [
+  const assignments = [
     ...dsaTopics.flatMap((topic) => (topic.status === 'published' ? topic.assignments : [])),
     ...Object.values(assignmentExtensions).flat(),
   ]
+  const assignmentIds = new Set(assignments.map((assignment) => assignment.id))
+  const fixtureAssignments = Object.entries(javaEvaluationCases)
+    .filter(([assignmentId]) => !assignmentIds.has(assignmentId))
+    .map(([id, fixture]) => ({
+      id,
+      title: fixture.title,
+      topic: fixture.topic,
+      difficulty: fixture.difficulty,
+    }))
+
+  return [...assignments, ...fixtureAssignments]
 }
 
 export class SubmissionServiceError extends Error {
@@ -205,8 +216,8 @@ export class SubmissionService {
     this.activeEvaluations += 1
 
     try {
-      const sampleCases = Array.isArray(fixture.samples) ? fixture.samples.slice(0, 1) : []
-      const extraCases = Array.isArray(fixture.additional) ? fixture.additional.slice(0, 3) : []
+      const sampleCases = Array.isArray(fixture.samples) ? fixture.samples : []
+      const extraCases = Array.isArray(fixture.additional) ? fixture.additional : []
       const testCases = [
         ...sampleCases.map((item) => ({ ...item, visibility: 'sample' })),
         ...extraCases.map((item) => ({ ...item, visibility: 'additional' })),
@@ -256,7 +267,11 @@ export class SubmissionService {
         throw new SubmissionServiceError('The Java evaluation service returned an invalid response.', 502)
       }
 
-      return this.normalizeEvaluationResult(payloadResult)
+      return this.normalizeEvaluationResult(payloadResult, {
+        language,
+        sampleTestCount: sampleCases.length,
+        totalTestCount: testCases.length,
+      })
     } catch (error) {
       if (error instanceof SubmissionServiceError) {
         throw error
@@ -289,23 +304,24 @@ export class SubmissionService {
     }
   }
 
-  normalizeEvaluationResult(result) {
+  normalizeEvaluationResult(result, { language = 'java', sampleTestCount = 0, totalTestCount = 0 } = {}) {
+    const languageName = { c: 'C', cpp: 'C++', java: 'Java', python: 'Python' }[language] || 'code'
     if (result?.status === 'compile_error') {
       const diagnostics = Array.isArray(result.diagnostics) ? result.diagnostics.slice(0, 3).map((entry) => ({
         line: Number(entry?.line) || 1,
-        message: this.sanitizeCompilerMessage(entry),
+        message: this.sanitizeCompilerMessage(entry, language),
       })) : []
 
       return {
         status: 'compile_error',
         passed: false,
         passedTests: 0,
-        totalTests: Array.isArray(result.totalTests) ? result.totalTests.length : 0,
+        totalTests: totalTestCount,
         executionTimeMs: 0,
         results: [],
         diagnostics,
-        feedback: 'Compilation failed. Fix the highlighted Java errors and try again.',
-        message: 'Compilation failed.',
+        feedback: `Compilation failed. Fix the ${languageName} errors and try again.`,
+        message: `${languageName} compilation failed.`,
       }
     }
 
@@ -314,10 +330,10 @@ export class SubmissionService {
         status: 'runtime_error',
         passed: false,
         passedTests: 0,
-        totalTests: 0,
+        totalTests: totalTestCount,
         executionTimeMs: 0,
         results: [],
-        feedback: 'The program hit a runtime error. Check the edge cases and input handling in your solution.',
+        feedback: `The ${languageName} program hit a runtime error. Check the edge cases and input handling in your solution.`,
         message: 'The program hit a runtime error.',
       }
     }
@@ -327,7 +343,7 @@ export class SubmissionService {
         status: 'time_limit_exceeded',
         passed: false,
         passedTests: 0,
-        totalTests: 0,
+        totalTests: totalTestCount,
         executionTimeMs: 8000,
         results: [],
         feedback: 'The solution exceeded the time limit during execution.',
@@ -337,12 +353,12 @@ export class SubmissionService {
 
     if (result?.status === 'completed' || Array.isArray(result?.results)) {
       const allResults = Array.isArray(result.results) ? result.results : []
-      if (allResults.length < 2) {
+      if (allResults.length !== totalTestCount || totalTestCount < 1) {
         throw new SubmissionServiceError('The Java evaluation service returned an invalid result payload.', 502)
       }
 
-      const sampleResults = allResults.slice(0, 1)
-      const extraResults = allResults.slice(1)
+      const sampleResults = allResults.slice(0, sampleTestCount)
+      const extraResults = allResults.slice(sampleTestCount)
       const sampleTests = {
         passed: sampleResults.filter((item) => item?.passed === true).length,
         total: sampleResults.length,
@@ -433,19 +449,20 @@ export class SubmissionService {
     throw new SubmissionServiceError('The Java execution service returned an invalid response.', 502)
   }
 
-  sanitizeCompilerMessage(entry = {}) {
+  sanitizeCompilerMessage(entry = {}, language = 'java') {
     const code = String(entry.code || '')
     const message = String(entry.message || entry.raw || 'A compile error was found in the Java source.')
+    const languageName = { c: 'C', cpp: 'C++', java: 'Java', python: 'Python' }[language] || 'source'
 
-    if (/CANNOT_FIND_SYMBOL|cannot resolve/i.test(code) || /cannot resolve|symbol/i.test(message)) {
+    if (language === 'java' && (/CANNOT_FIND_SYMBOL|cannot resolve/i.test(code) || /cannot resolve|symbol/i.test(message))) {
       return 'This source cannot resolve a symbol. Check the method names, imports, and variable scope.'
     }
 
-    if (/MISMATCHED|incompatible|illegal start of expression|bad operand/i.test(code) || /incompatible|illegal|mismatched|bad operand/i.test(message)) {
+    if (language === 'java' && (/MISMATCHED|incompatible|illegal start of expression|bad operand/i.test(code) || /incompatible|illegal|mismatched|bad operand/i.test(message))) {
       return 'This source has a Java type or syntax issue. Check the method signature and value types.'
     }
 
-    return 'A compile error was found in the Java source. Check the syntax and method signature.'
+    return `A compile error was found in the ${languageName} source. Check the syntax and required program interface.`
   }
 }
 
