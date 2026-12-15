@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clearLearnerProfile, loadLearnerProfile, saveLearnerProfile } from './learner-profile.js'
+import { clearLearnerProfile, loadLearnerProfile, saveAuthToken, saveLearnerProfile } from './learner-profile.js'
 
 function withStorage(run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
@@ -30,7 +30,7 @@ function withStorage(run) {
   }
 }
 
-test('demo profile persists validated learner details and can be signed out without removing progress', () => {
+test('learner profile persists validated learner details and can be signed out without removing progress', () => {
   withStorage(({ events }) => {
     assert.equal(loadLearnerProfile(), null)
     const profile = saveLearnerProfile({ displayName: '  Demo Student ', learningGoal: 'Learn Java DSA' })
@@ -46,5 +46,25 @@ test('profile validation rejects empty and oversized names', () => {
   withStorage(() => {
     assert.throws(() => saveLearnerProfile({ displayName: ' ', learningGoal: 'Learn' }), /display name/)
     assert.throws(() => saveLearnerProfile({ displayName: 'Student', learningGoal: '' }), /learning goal/)
+  })
+})
+
+test('learner profiles and learning goals remain isolated by authenticated account', () => {
+  withStorage(() => {
+    const makeToken = (userId) => {
+      const payload = Buffer.from(JSON.stringify({ userId, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')
+      return `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`
+    }
+
+    saveAuthToken(makeToken('student-a'))
+    saveLearnerProfile({ displayName: 'Student A', learningGoal: 'Arrays' })
+    assert.equal(loadLearnerProfile().displayName, 'Student A')
+
+    saveAuthToken(makeToken('student-b'))
+    assert.equal(loadLearnerProfile(), null)
+    saveLearnerProfile({ displayName: 'Student B', learningGoal: 'Graphs' })
+
+    saveAuthToken(makeToken('student-a'))
+    assert.equal(loadLearnerProfile().displayName, 'Student A')
   })
 })

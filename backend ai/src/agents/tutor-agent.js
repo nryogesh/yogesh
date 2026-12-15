@@ -139,6 +139,16 @@ Respond as a helpful DSA tutor. Do not disclose hidden tests, reference solution
         topic: context.topic || 'Data Structures and Algorithms',
       }
     } catch (error) {
+      if (['CONFIGURATION_ERROR', 'MODEL_UNAVAILABLE', 'REQUEST_REJECTED'].includes(error?.code)) {
+        return {
+          success: false,
+          error: error.code === 'MODEL_UNAVAILABLE'
+            ? 'The configured Gemini model is unavailable. Check GEMINI_MODEL in the backend environment.'
+            : error.code === 'REQUEST_REJECTED'
+              ? 'Gemini rejected the request. Check GEMINI_MODEL and the API key permissions.'
+              : 'Gemini rejected the configured API key. Check GEMINI_API_KEY in the backend environment.',
+        }
+      }
       if (TRANSIENT_PROVIDER_ERRORS.has(error?.code)) {
         return fallback()
       }

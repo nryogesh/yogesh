@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, BookOpen, BrainCircuit, CheckCircle2, Flame, Target, Trophy } from 'lucide-react'
+import { ArrowRight, BookOpen, BrainCircuit, CheckCircle2, Target, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { fetchCurriculum } from '../services/api'
 import { loadLearningProgress } from '../services/learning-progress'
@@ -65,7 +65,6 @@ export default function Dashboard() {
       <article className="stat-card"><div className="stat-icon orange"><Target size={17} /></div><div><p>Topics completed</p><strong>{summary.completedTopics}<small> / {totalTopics || '—'}</small></strong><span>{summary.completionPercent}% of published topics</span></div></article>
       <article className="stat-card"><div className="stat-icon blue"><BookOpen size={17} /></div><div><p>In progress</p><strong>{summary.inProgressTopics}</strong><span>Started topics</span></div></article>
       <article className="stat-card"><div className="stat-icon green"><Trophy size={17} /></div><div><p>Problems solved</p><strong>{summary.problemsSolved}</strong><span>{summary.assignmentAttempts} evaluated attempts</span></div></article>
-      <article className="stat-card"><div className="stat-icon violet"><Flame size={17} /></div><div><p>Accuracy · learning streak</p><strong>{summary.accuracy === null ? '—' : `${summary.accuracy}%`}<small> · {summary.streak} day{summary.streak === 1 ? '' : 's'}</small></strong><span>{summary.accuracy === null ? 'Available after an evaluated submission' : 'Based on evaluated assignments'}</span></div></article>
     </section>
 
     <section className="focus-grid dashboard-focus-grid">

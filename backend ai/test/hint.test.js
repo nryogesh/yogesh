@@ -83,11 +83,8 @@ test('hint agent returns a labelled deterministic hint when Gemini is rate limit
   assert.match(result.hint, /Binary Search/)
 })
 
-test('hint agent returns a safe fallback when Gemini rejects its credentials or model', async () => {
-  for (const [code, reason] of [
-    ['CONFIGURATION_ERROR', 'provider_credentials_rejected'],
-    ['MODEL_UNAVAILABLE', 'provider_model_unavailable'],
-  ]) {
+test('hint agent reports credential and model failures instead of disguising them as hints', async () => {
+  for (const code of ['CONFIGURATION_ERROR', 'MODEL_UNAVAILABLE']) {
     const agent = new HintAgent({
       name: 'gemini',
       checkAvailability: async () => true,
@@ -97,8 +94,8 @@ test('hint agent returns a safe fallback when Gemini rejects its credentials or 
     })
 
     const result = await agent.provideHint({ topic: 'Binary Search', hintStage: 1 })
-    assert.equal(result.fallback, true)
-    assert.equal(result.fallbackReason, reason)
+    assert.equal(result.success, false)
+    assert.equal(typeof result.error, 'string')
     assert.doesNotMatch(JSON.stringify(result), /private provider details/i)
   }
 })

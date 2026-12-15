@@ -1,9 +1,28 @@
 import express from 'express'
 import { ProblemInputError } from '../models/problem.js'
 import { ProblemService } from '../services/problem-service.js'
+import { questionBank } from '../data/question-bank.js'
 
 function createProblemsRouter(problemService = new ProblemService()) {
   const router = express.Router()
+
+  router.get('/catalog', (_request, response) => {
+    response.json({
+      success: true,
+      total: questionBank.length,
+      easy: questionBank.filter((question) => question.difficulty === 'easy').length,
+      intermediate: questionBank.filter((question) => question.difficulty === 'intermediate').length,
+      hard: questionBank.filter((question) => question.difficulty === 'hard').length,
+      topics: Object.groupBy
+        ? Object.groupBy(questionBank, (question) => question.topicId)
+        : questionBank.reduce((result, question) => {
+            result[question.topicId] ||= []
+            result[question.topicId].push(question)
+            return result
+          }, {}),
+      questions: questionBank,
+    })
+  })
 
   router.post('/generate', async (request, response) => {
     try {

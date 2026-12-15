@@ -2,26 +2,18 @@ const STORAGE_KEY = 'dsa-mentor-learner-profile'
 const AUTH_TOKEN_KEY = 'dsa-mentor-auth-token'
 const CHANGE_EVENT = 'dsa-mentor-profile-change'
 
-export const DEFAULT_DEMO_PROFILE = {
-  id: 'demo-learner-01',
-  displayName: 'Alex Rivers',
-  email: 'alex.rivers@demo.mentor.ai',
-  avatarInitials: 'AR',
-  avatarGradient: 'linear-gradient(135deg, #f59e0b, #b45309)',
-  learningGoal: 'Master Java Data Structures & Algorithms for Technical Interviews',
-  level: 'Beginner Learner',
-  targetCompany: 'Google, Amazon, Meta',
-  badge: 'Java Knight 🛡️',
-  xp: 0,
-  streak: 0,
-  solvedCount: 0,
-  attemptedCount: 0,
-  accuracy: null,
-  createdAt: '2026-11-01T08:00:00.000Z',
-  isDemo: true,
-  sampleActivity: [],
+export const DEFAULT_LEARNER_PROFILE = {
+  id: 'learner',
+  displayName: 'Learner',
+  learningGoal: '',
+  level: 'Beginner',
+  selectedLanguage: 'Java',
+  createdAt: null,
+  isDemo: false,
   realActivity: [],
 }
+
+export const DEFAULT_DEMO_PROFILE = DEFAULT_LEARNER_PROFILE
 
 function getStorage() {
   return typeof localStorage !== 'undefined' ? localStorage : null
@@ -68,6 +60,27 @@ export function isJwtExpired(token, nowMs = Date.now()) {
   }
 }
 
+export function getActiveAccountId() {
+  const token = getAuthToken()
+  if (!token) return 'local'
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts[1]) return 'local'
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1]))
+    const accountId = payload?.userId || payload?.sub
+    return typeof accountId === 'string' && accountId.trim()
+      ? accountId.trim()
+      : 'local'
+  } catch {
+    return 'local'
+  }
+}
+
+function getProfileStorageKey() {
+  const accountId = getActiveAccountId()
+  return accountId === 'local' ? STORAGE_KEY : `${STORAGE_KEY}:${accountId}`
+}
+
 export function getAuthToken(nowMs = Date.now()) {
   const storage = getStorage()
   if (!storage) return null
@@ -110,7 +123,7 @@ export function hasValidAuthSession(nowMs = Date.now()) {
 export function loadLearnerProfile() {
   const storage = getStorage()
   if (!storage) return null
-  const stored = storage.getItem(STORAGE_KEY)
+  const stored = storage.getItem(getProfileStorageKey())
   if (!stored) return null
 
   try {
@@ -118,14 +131,14 @@ export function loadLearnerProfile() {
     if (!profile || typeof profile !== 'object' || profile.authenticated !== true) return null
 
     return {
-      ...DEFAULT_DEMO_PROFILE,
+      ...DEFAULT_LEARNER_PROFILE,
       ...profile,
-      displayName: typeof profile.displayName === 'string' && profile.displayName.trim() ? profile.displayName : DEFAULT_DEMO_PROFILE.displayName,
-      learningGoal: typeof profile.learningGoal === 'string' && profile.learningGoal.trim() ? profile.learningGoal : DEFAULT_DEMO_PROFILE.learningGoal,
-      level: typeof profile.level === 'string' ? profile.level : DEFAULT_DEMO_PROFILE.level,
-      createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : DEFAULT_DEMO_PROFILE.createdAt,
+      displayName: typeof profile.displayName === 'string' && profile.displayName.trim() ? profile.displayName : getActiveAccountId(),
+      learningGoal: typeof profile.learningGoal === 'string' ? profile.learningGoal : '',
+      level: typeof profile.level === 'string' ? profile.level : DEFAULT_LEARNER_PROFILE.level,
+      selectedLanguage: typeof profile.selectedLanguage === 'string' ? profile.selectedLanguage : 'Java',
+      createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : null,
       realActivity: Array.isArray(profile.realActivity) ? profile.realActivity : [],
-      sampleActivity: Array.isArray(profile.sampleActivity) ? profile.sampleActivity : DEFAULT_DEMO_PROFILE.sampleActivity,
     }
   } catch {
     return null
@@ -133,7 +146,13 @@ export function loadLearnerProfile() {
 }
 
 export function saveLearnerProfile(updates = {}) {
-  const existing = loadLearnerProfile() || DEFAULT_DEMO_PROFILE
+  const existing = loadLearnerProfile() || {
+    ...DEFAULT_LEARNER_PROFILE,
+    id: getActiveAccountId(),
+    authenticated: true,
+    displayName: getActiveAccountId(),
+    createdAt: new Date().toISOString(),
+  }
   const normalizedName = String(updates.displayName ?? existing.displayName).trim()
   const normalizedGoal = String(updates.learningGoal ?? existing.learningGoal).trim()
   if (!normalizedName) throw new Error('A display name is required.')
@@ -145,9 +164,9 @@ export function saveLearnerProfile(updates = {}) {
     ...existing,
     ...updates,
     authenticated: true,
-    displayName: normalizedName || DEFAULT_DEMO_PROFILE.displayName,
-    learningGoal: normalizedGoal || DEFAULT_DEMO_PROFILE.learningGoal,
-    avatarInitials: (normalizedName || DEFAULT_DEMO_PROFILE.displayName)
+    displayName: normalizedName || getActiveAccountId(),
+    learningGoal: normalizedGoal,
+    avatarInitials: (normalizedName || getActiveAccountId())
       .split(' ')
       .map((part) => part[0])
       .join('')
@@ -158,16 +177,18 @@ export function saveLearnerProfile(updates = {}) {
 
   const storage = getStorage()
   if (storage) {
-    storage.setItem(STORAGE_KEY, JSON.stringify(profile))
+    storage.setItem(getProfileStorageKey(), JSON.stringify(profile))
   }
   notifyProfileChange()
   return profile
 }
 
-export function createDefaultDemoProfile(customName = 'Alex Rivers') {
-  const safeName = String(customName || 'Alex Rivers').trim() || 'Alex Rivers'
+export function createLearnerProfile(customName) {
+  const accountId = getActiveAccountId()
+  const safeName = String(customName || accountId).trim() || 'Learner'
   const profile = {
-    ...DEFAULT_DEMO_PROFILE,
+    ...DEFAULT_LEARNER_PROFILE,
+    id: accountId,
     authenticated: true,
     displayName: safeName,
     avatarInitials: safeName.split(' ').map((p) => p[0]).join('').toUpperCase().slice(0, 2),
@@ -175,10 +196,14 @@ export function createDefaultDemoProfile(customName = 'Alex Rivers') {
   }
   const storage = getStorage()
   if (storage) {
-    storage.setItem(STORAGE_KEY, JSON.stringify(profile))
+    storage.setItem(getProfileStorageKey(), JSON.stringify(profile))
   }
   notifyProfileChange()
   return profile
+}
+
+export function createDefaultDemoProfile(customName) {
+  return createLearnerProfile(customName)
 }
 
 export function recordUserActivity({ type, id, title, topic, status = 'passed' }) {
@@ -194,22 +219,18 @@ export function recordUserActivity({ type, id, title, topic, status = 'passed' }
   }
 
   const realActivity = [newEntry, ...(profile.realActivity || [])].slice(0, 50)
-  const solvedDelta = type === 'assignment-passed' ? 1 : 0
-  const attemptedDelta = type === 'assignment-passed' || type === 'assignment-failed' ? 1 : 0
 
   return saveLearnerProfile({
     realActivity,
-    solvedCount: (profile.solvedCount || 0) + solvedDelta,
-    attemptedCount: (profile.attemptedCount || 0) + attemptedDelta,
-    xp: (profile.xp ?? 0) + (status === 'passed' ? 50 : 10),
   })
 }
 
 export function clearLearnerProfile() {
+  const profileStorageKey = getProfileStorageKey()
   clearAuthToken()
   const storage = getStorage()
   if (storage) {
-    storage.removeItem(STORAGE_KEY)
+    storage.removeItem(profileStorageKey)
   }
   notifyProfileChange()
 }

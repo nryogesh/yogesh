@@ -16,13 +16,14 @@ import {
   Send,
   XCircle,
 } from 'lucide-react'
-import { fetchSubmissionSolution, fetchSubmissionStarter, runJavaAssignment, submitJavaAssignment } from '../services/api'
-import { getLearningStreak, loadLearningProgress, recordAssignmentAttempt, saveLearningProgress } from '../services/learning-progress'
+import { fetchProblemCatalog, fetchSubmissionSolution, fetchSubmissionStarter, runJavaAssignment, submitJavaAssignment } from '../services/api'
+import { loadLearningProgress, recordAssignmentAttempt, saveLearningProgress } from '../services/learning-progress'
 import { recordUserActivity } from '../services/learner-profile'
 import PracticeProblemVisualizer from './PracticeProblemVisualizer'
 
 export default function PracticeWorkspace({ curriculum, progress, onProgressUpdate }) {
   const [selectedProblemId, setSelectedProblemId] = useState(null)
+  const [questionCatalog, setQuestionCatalog] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTopicFilter, setSelectedTopicFilter] = useState('All')
   const [selectedDifficultyFilter, setSelectedDifficultyFilter] = useState('All')
@@ -30,7 +31,21 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
   const [sortBy, setSortBy] = useState('default')
 
   // Collect all practice problems from curriculum and evaluation cases
-  const allProblems = collectAllProblems(curriculum, progress)
+  useEffect(() => {
+    let active = true
+    fetchProblemCatalog()
+      .then((catalog) => {
+        if (active) setQuestionCatalog(catalog.questions || [])
+      })
+      .catch(() => {
+        if (active) setQuestionCatalog([])
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const allProblems = collectAllProblems(curriculum, progress, questionCatalog)
 
   const selectedProblem = allProblems.find((p) => p.id === selectedProblemId)
 
@@ -77,7 +92,6 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
   const accuracy = progress?.assignmentStats?.attempts
     ? Math.round((progress.assignmentStats.passes / progress.assignmentStats.attempts) * 100)
     : null
-  const streak = getLearningStreak(progress)
   const topicsList = ['All', ...new Set(allProblems.map((problem) => problem.topicName))]
   const difficultyGroups = [
     { id: 'easy', label: 'Easy' },
@@ -126,13 +140,13 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
         </div>
 
         <div className="panel" style={{ padding: '16px', background: '#121214', border: '1px solid #27272a', borderRadius: '10px' }}>
-          <span style={{ fontSize: '12px', color: '#a1a1aa' }}>Learning Streak</span>
+          <span style={{ fontSize: '12px', color: '#a1a1aa' }}>Unsolved Questions</span>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
-            <strong style={{ fontSize: '26px', color: '#f59e0b' }}>{streak} {streak === 1 ? 'Day' : 'Days'}</strong>
-            <span style={{ fontSize: '13px', color: '#71717a' }}>{streak ? '🔥 active' : 'not active'}</span>
+            <strong style={{ fontSize: '26px', color: '#f59e0b' }}>{allProblems.length - solvedCount}</strong>
+            <span style={{ fontSize: '13px', color: '#71717a' }}>remaining</span>
           </div>
           <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#a1a1aa' }}>
-            {streak ? 'Keep learning daily to maintain your streak' : 'Record learning activity to start a streak'}
+            Based on evaluator-confirmed solved assignments
           </p>
         </div>
       </section>
@@ -1003,7 +1017,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
   )
 }
 
-function collectAllProblems(curriculum, progress) {
+function collectAllProblems(curriculum, progress, questionCatalog = []) {
   const completedAssignmentIds = progress?.completedAssignments || []
   const attemptedIds = (progress?.recentActivity || [])
     .filter((activity) => activity.type?.startsWith('assignment-'))
@@ -1139,6 +1153,26 @@ function collectAllProblems(curriculum, progress) {
         tags: [topic.name, topic.category].filter(Boolean),
       })
     }
+  }
+  for (const question of questionCatalog) {
+    problemsById.set(question.id, {
+      id: question.id,
+      title: question.title,
+      topicName: question.topic,
+      difficulty: normalizeDifficulty(question.difficulty),
+      description: question.statement,
+      constraints: question.constraints,
+      examples: question.examples,
+      hints: question.hints,
+      tags: [question.topic, question.pattern].filter(Boolean),
+      approach: question.approach,
+      timeComplexity: question.timeComplexity,
+      spaceComplexity: question.spaceComplexity,
+      starterCode: question.starterCode,
+      testCases: question.testCases,
+      hiddenTestCases: question.hiddenTestCases,
+      visualizer: question.visualizer,
+    })
   }
 
   return [...problemsById.values()].map((problem) => ({

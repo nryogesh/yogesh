@@ -87,6 +87,15 @@
 .language-tab{min-height:34px;padding:7px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--muted);font-size:11px;font-weight:700;cursor:pointer}
 .language-tab:hover{border-color:var(--accent);color:var(--text)}
 .language-tab.active{border-color:var(--accent);background:var(--soft);color:var(--accent)}
+.general-note-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.general-note-grid section{padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--raised)}
+.general-note-grid h4,.general-note-code h4{margin:0 0 7px;font-size:12px}
+.general-note-grid p,.general-note-grid li{color:var(--muted);font-size:12px;line-height:1.65}
+.general-note-grid ol,.general-note-grid ul{margin:6px 0 0;padding-left:18px}
+.general-note-code{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.general-note-code pre{margin:0;padding:12px;overflow:auto;border-radius:5px;background:var(--bg)}
+.general-note-code code{font:12px/1.7 var(--mono);white-space:pre}
+@media(max-width:760px){.general-note-grid{grid-template-columns:1fr}}
 .curriculum-unavailable .text-button{display:inline-flex;vertical-align:baseline}
 .topic-difficulty-group .difficulty.beginner{color:var(--accent);background:var(--soft)}
 .topic-difficulty-group .difficulty.intermediate{color:var(--accent);background:var(--soft)}

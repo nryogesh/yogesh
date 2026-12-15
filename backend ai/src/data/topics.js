@@ -1,4 +1,5 @@
 import { assignmentExtensions } from './assignment-extensions.js'
+import { createGeneralDsaNotes } from './general-dsa-notes.js'
 
 const defaultLearningSequence = [
   { type: 'prerequisites', title: 'Prerequisites', description: 'Review the required foundations and confirm the learner is ready for the topic.' },
@@ -22,6 +23,7 @@ function buildTopicMetadata(topic, overrides = {}) {
   return {
     ...topic,
     ...overrides,
+    generalNotes: createGeneralDsaNotes(topic),
     assignments,
     examples: topic.examples || (Array.isArray(topic.assignments)
       ? topic.assignments.flatMap((assignment) => assignment.examples || [])

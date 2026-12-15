@@ -53,7 +53,7 @@ function Sidebar({ collapsed, setCollapsed, open, setOpen, profile, isAuthentica
       </nav>
       <Link className="sidebar-user sidebar-user-link" to="/profile">
         <div className="avatar avatar-small"><UserRound size={15} /></div>
-        {!collapsed && <div className="user-copy"><strong>{profile?.displayName || 'Guest learner'}</strong><span>{isAuthenticated ? 'Demo profile' : 'Continue as demo'}</span></div>}
+        {!collapsed && <div className="user-copy"><strong>{profile?.displayName || 'Guest learner'}</strong><span>{isAuthenticated ? 'Learner account' : 'Sign in to continue'}</span></div>}
         {!collapsed && <ChevronRight size={16} />}
       </Link>
       <button className="collapse-button" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>

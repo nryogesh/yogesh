@@ -10,6 +10,7 @@ function toPublicTopic(topic) {
     description: topic.description,
     prerequisites: [...(topic.prerequisites || [])],
     status: isPublished ? 'published' : 'planned',
+    generalNotes: topic.generalNotes,
   }
 
   if (!isPublished) return publicTopic

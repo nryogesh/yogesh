@@ -1,5 +1,12 @@
+import { getActiveAccountId } from './learner-profile.js'
+
 const STORAGE_KEY = 'dsa-mentor-learning-progress'
 const STORAGE_VERSION = 3
+
+function getProgressStorageKey() {
+  const accountId = getActiveAccountId()
+  return accountId === 'local' ? STORAGE_KEY : `${STORAGE_KEY}:${accountId}`
+}
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -34,7 +41,7 @@ function normalizeProgress(value = {}) {
 }
 
 export function loadLearningProgress() {
-  const stored = localStorage.getItem(STORAGE_KEY)
+  const stored = localStorage.getItem(getProgressStorageKey())
   if (!stored) return normalizeProgress()
 
   try {
@@ -50,7 +57,7 @@ export function loadLearningProgress() {
 
 export function saveLearningProgress(progress) {
   const normalized = normalizeProgress(progress)
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...normalized, version: STORAGE_VERSION }))
+  localStorage.setItem(getProgressStorageKey(), JSON.stringify({ ...normalized, version: STORAGE_VERSION }))
   return normalized
 }
 

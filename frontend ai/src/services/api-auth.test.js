@@ -72,7 +72,7 @@ test('token storage persists valid tokens across refreshes and rejects expired o
     assert.throws(() => saveAuthToken(expiredToken), /valid authentication token/i)
 
     saveAuthToken(validToken)
-    createDefaultDemoProfile('Alex Rivers')
+    createDefaultDemoProfile('Learner')
     assert.equal(getAuthToken(), validToken)
     assert.equal(hasValidAuthSession(), true)
 
@@ -136,7 +136,7 @@ test('protected API requests attach Authorization header and clear session on 40
   await withBrowserMocks(async () => {
     const validToken = createJwt({ userId: 'demo', exp: Math.floor(Date.now() / 1000) + 3600 })
     saveAuthToken(validToken)
-    createDefaultDemoProfile('Alex Rivers')
+    createDefaultDemoProfile('Learner')
 
     const seenHeaders = []
     let statusToReturn = 200
@@ -177,7 +177,7 @@ test('logoutDemoSession clears stored token and profile and calls backend logout
   await withBrowserMocks(async () => {
     const validToken = createJwt({ userId: 'demo', exp: Math.floor(Date.now() / 1000) + 3600 })
     saveAuthToken(validToken)
-    createDefaultDemoProfile('Alex Rivers')
+    createDefaultDemoProfile('Learner')
 
     let logoutCalledWith = null
     globalThis.fetch = async (url, options) => {

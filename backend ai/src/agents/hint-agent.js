@@ -89,6 +89,16 @@ Return only the hint in a concise, encouraging tone.`
     try {
       generated = await this.provider.generateResponse(prompt)
     } catch (error) {
+      if (['CONFIGURATION_ERROR', 'MODEL_UNAVAILABLE', 'REQUEST_REJECTED'].includes(error?.code)) {
+        return {
+          success: false,
+          error: error.code === 'MODEL_UNAVAILABLE'
+            ? 'The configured Gemini model is unavailable.'
+            : error.code === 'REQUEST_REJECTED'
+              ? 'Gemini rejected the hint request. Check the API key permissions and model.'
+              : 'Gemini rejected the configured API key.',
+        }
+      }
       if (TRANSIENT_PROVIDER_ERRORS.has(error?.code)) {
         return fallbackHint({
           topic,

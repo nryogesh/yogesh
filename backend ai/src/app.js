@@ -18,6 +18,8 @@ const localDevelopmentOrigins = [
   'http://localhost:5174',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
 ]
 
 export class CorsOriginError extends Error {
@@ -81,6 +83,9 @@ export function createApp({
       return callback(new CorsOriginError())
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    optionsSuccessStatus: 204,
   }))
   app.use(express.json({ limit: '32kb' }))
 

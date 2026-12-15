@@ -27,7 +27,7 @@ export function resolveJwtSecret(env = process.env) {
 }
 
 export const config = {
-  port: Number(process.env.BACKEND_PORT || 3000),
+  port: Number(process.env.BACKEND_PORT || process.env.PORT || 3000),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://127.0.0.1:5173',
   aiProvider: (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'local')).toLowerCase(),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',

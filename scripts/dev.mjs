@@ -22,6 +22,7 @@ const children = [
 ].map(([name, args]) => {
   const child = spawn(npmCommand, args, {
     cwd: root,
+    shell: process.platform === 'win32',
     env: {
       ...process.env,
       JAVA_SANDBOX_URL: sandboxUrl,

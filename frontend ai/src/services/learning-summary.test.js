@@ -28,7 +28,6 @@ test('learning summary reports only recorded curriculum and evaluator activity',
     problemsSolved: 1,
     accuracy: 50,
     assignmentAttempts: 4,
-    streak: 2,
     nextTopic: topics[1],
     recentActivity: progress.recentActivity,
   })
@@ -42,5 +41,4 @@ test('accuracy stays unavailable before an assignment has been evaluated', () =>
   }, now)
 
   assert.equal(summary.accuracy, null)
-  assert.equal(summary.streak, 0)
 })

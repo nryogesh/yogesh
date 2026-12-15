@@ -193,12 +193,13 @@ export async function postChat(message, context = {}) {
 }
 
 export async function checkHealth() {
-  const response = await fetch(`${API_BASE_URL}/api/health/ai`)
+  const response = await fetch(`${API_BASE_URL}/api/health/ai/live`)
+  const data = await response.json().catch(() => null)
   if (!response.ok) {
-    return { provider: 'unknown', available: false, fallback: false, mode: 'unavailable', label: 'AI provider unavailable' }
+    return data || { provider: 'unknown', available: false, fallback: false, mode: 'unavailable', label: 'AI provider unavailable' }
   }
 
-  return response.json()
+  return data
 }
 
 export async function postHint(context = {}) {
@@ -219,6 +220,15 @@ export async function postHint(context = {}) {
     throw new Error(data?.error || 'The mentor could not provide a hint')
   }
 
+  return data
+}
+
+export async function fetchProblemCatalog() {
+  const response = await apiFetch('/api/problems/catalog')
+  const data = await response.json().catch(() => null)
+  if (!response.ok || data?.success !== true) {
+    throw new Error(data?.error || 'Could not load the practice question catalog')
+  }
   return data
 }
 

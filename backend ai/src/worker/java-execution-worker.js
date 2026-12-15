@@ -353,7 +353,8 @@ export async function runJavaRequest(request, {
   if (!fixture) {
     throw new WorkerInputError('Run tests are not available for this assignment.')
   }
-  if (request.entrypoint !== fixture.entrypoint || request.methodName !== fixture.methodName) {
+  if (request.entrypoint !== fixture.entrypoint ||
+    (typeof request.methodName === 'string' && request.methodName !== fixture.methodName)) {
     throw new WorkerInputError('The requested Java entrypoint is not supported.')
   }
   if (typeof request.source !== 'string' || !request.source.trim() || Buffer.byteLength(request.source, 'utf8') > MAX_SOURCE_BYTES) {

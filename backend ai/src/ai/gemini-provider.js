@@ -240,7 +240,10 @@ export class GeminiAIProvider extends BaseAIProvider {
           httpStatus,
           headersMs,
           bodyMs,
-          totalMs: Math.round(performance.now() - startedAt),
+          totalMs: Math.max(
+            Math.round(performance.now() - startedAt),
+            (headersMs || 0) + (bodyMs || 0)
+          ),
         })
       }
 

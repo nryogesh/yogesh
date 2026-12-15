@@ -40,6 +40,18 @@ test('curriculum endpoint returns public topic content without answer data', asy
     const planned = payload.topics.find((topic) => topic.id === 'backtracking')
     assert.equal(planned.status, 'planned')
     assert.equal(Object.hasOwn(planned, 'lessonSections'), false)
+    assert.equal(payload.topics.length, 19)
+    for (const topic of payload.topics) {
+      assert.ok(topic.generalNotes, topic.id)
+      for (const field of [
+        'introduction', 'what', 'why', 'analogy', 'beginner', 'how', 'operations',
+        'steps', 'dryRun', 'timeComplexity', 'spaceComplexity', 'mistakes',
+        'interview', 'related', 'practice', 'codeExamples'
+      ]) {
+        assert.ok(topic.generalNotes[field], `${topic.id}: ${field}`)
+      }
+      assert.deepEqual(Object.keys(topic.generalNotes.codeExamples).sort(), ['c', 'cpp', 'java', 'python'])
+    }
     const publicAssignments = payload.topics
       .filter((topic) => topic.status === 'published')
       .flatMap((topic) => topic.assignments)

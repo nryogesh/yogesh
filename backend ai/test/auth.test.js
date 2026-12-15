@@ -106,6 +106,8 @@ test('getAllowedOrigins excludes wildcard and dev origins in production', () => 
   })
   assert.equal(devOrigins.has('http://localhost:5173'), true)
   assert.equal(devOrigins.has('http://127.0.0.1:5173'), true)
+  assert.equal(devOrigins.has('http://localhost:3001'), true)
+  assert.equal(devOrigins.has('http://127.0.0.1:3001'), true)
 })
 
 test('demo login issues a JWT for valid demo credentials and rejects invalid credentials with 401', async () => {
@@ -231,6 +233,19 @@ test('CORS allows configured origin and rejects disallowed origins', async () =>
       success: false,
       error: 'Origin not allowed by CORS',
     })
+
+    const preflight = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://127.0.0.1:3001',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization,content-type',
+      },
+    })
+    assert.equal(preflight.status, 204)
+    assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://127.0.0.1:3001')
+    assert.match(preflight.headers.get('access-control-allow-methods'), /POST/)
+    assert.match(preflight.headers.get('access-control-allow-headers'), /Authorization|Content-Type/i)
   })
 })
 

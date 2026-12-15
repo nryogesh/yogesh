@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { ArrowUpRight, BookOpen, BrainCircuit, CircleHelp, Code2, Lightbulb, Send, Sparkles, UserRound } from 'lucide-react'
 import './Tutor.css'
-import { initialMessages } from '../data/chat'
 import { checkHealth, generateProblem, postChat, postHint } from '../services/api'
 import { parseTutorMessage } from '../services/tutor-message-format'
 import { appendTutorMessage, createTutorSubmissionGate } from '../services/tutor-submission'
@@ -79,9 +78,8 @@ export default function Tutor() {
   const selectedTopic = location.state?.topic || 'Binary Search'
   const selectedDifficulty = location.state?.difficulty || 'beginner'
   const assignmentId = location.state?.assignmentId
-  const hasTopicContext = Boolean(location.state?.topic)
   const [messagesByTopic, setMessagesByTopic] = useState(() => ({
-    [selectedTopic]: hasTopicContext ? [] : initialMessages,
+    [selectedTopic]: [],
   }))
 
   const messages = messagesByTopic[selectedTopic] || []
@@ -104,6 +102,12 @@ export default function Tutor() {
     checkHealth()
       .then(({ available, configured, mode, label, provider }) => {
         if (!active) return
+
+        if (mode === 'ready') {
+          setProviderState('ready')
+          setProviderLabel(label || `${provider || 'Mentor'} is ready`)
+          return
+        }
 
         if (mode === 'fallback') {
           setProviderState('fallback')

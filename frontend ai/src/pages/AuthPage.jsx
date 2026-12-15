@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, BrainCircuit, CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react'
 import { DEMO_CREDENTIALS } from '../services/demo-auth'
 import { loginWithDemoCredentials } from '../services/api'
-import { createDefaultDemoProfile, saveAuthToken, saveLearnerProfile } from '../services/learner-profile'
+import { createLearnerProfile, saveAuthToken, saveLearnerProfile } from '../services/learner-profile'
 import './Auth.css'
 import './AuthLogin.css'
 
@@ -15,7 +15,7 @@ export default function AuthPage({ mode }) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [displayName, setDisplayName] = useState('')
-  const [learningGoal, setLearningGoal] = useState('Master Java Data Structures & Algorithms for Technical Interviews')
+  const [learningGoal, setLearningGoal] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -33,7 +33,7 @@ export default function AuthPage({ mode }) {
     try {
       const authResult = await loginWithDemoCredentials({ userId, password })
       saveAuthToken(authResult.token)
-      createDefaultDemoProfile(isSignup && displayName.trim() ? displayName.trim() : 'Alex Rivers')
+      createLearnerProfile(isSignup && displayName.trim() ? displayName.trim() : authResult.user?.userId || userId.trim())
       if (isSignup && learningGoal.trim()) saveLearnerProfile({ learningGoal })
 
       const destination = typeof location.state?.from === 'string' &&
@@ -57,8 +57,8 @@ export default function AuthPage({ mode }) {
       </div>
 
       <div className="auth-card panel">
-        <span className="auth-demo-badge"><Sparkles size={12} /> Local demo account</span>
-        <h1>{isSignup ? 'Personalize your demo profile' : 'Welcome to DSA AI Mentor'}</h1>
+        <span className="auth-demo-badge"><Sparkles size={12} /> Learner account</span>
+        <h1>{isSignup ? 'Personalize your learner profile' : 'Welcome to DSA AI Mentor'}</h1>
         <p className="auth-description">
           {isSignup
             ? 'Sign in with the demo account to save your profile preferences in this browser.'
@@ -155,7 +155,7 @@ export default function AuthPage({ mode }) {
         </form>
 
         <p className="auth-switch">
-          {isSignup ? 'Use the default demo profile?' : 'Want to customize your profile details?'}{' '}
+          {isSignup ? 'Use the standard login?' : 'Want to customize your profile details?'}{' '}
           <Link to={isSignup ? '/login' : '/signup'}>
             {isSignup ? 'Use standard login' : 'Customize profile'}
           </Link>
