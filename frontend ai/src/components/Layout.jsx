@@ -30,7 +30,6 @@ const navigation = [
   { label: 'Topics', to: '/topics', icon: BookOpen },
   { label: 'Notes', to: '/notes', icon: LibraryBig },
   { label: 'Visualizer', to: '/visualizer', icon: Activity },
-  { label: 'Java Documentation', to: '/java-docs', icon: LibraryBig },
   { label: 'Practice', to: '/practice', icon: CircleHelp },
   { label: 'Progress', to: '/progress', icon: Zap },
   { label: 'Profile', to: '/profile', icon: UserRound },
@@ -67,7 +66,7 @@ function Sidebar({ collapsed, setCollapsed, open, setOpen, profile, isAuthentica
 function Navbar({ onMenu, isAuthenticated }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const titles = { '/': 'Dashboard', '/tutor': 'AI Tutor', '/roadmap': 'Learning Roadmap', '/topics': 'Topics', '/notes': 'Notes', '/visualizer': 'Visualizer', '/practice': 'Practice', '/progress': 'Progress', '/profile': 'Profile', '/java-docs': 'Java Documentation' }
+  const titles = { '/': 'Dashboard', '/tutor': 'AI Tutor', '/roadmap': 'Learning Roadmap', '/topics': 'Topics', '/notes': 'Notes', '/visualizer': 'Visualizer', '/practice': 'Practice', '/progress': 'Progress', '/profile': 'Profile' }
   const title = location.pathname.startsWith('/topics/') ? 'Topic lesson' : titles[location.pathname] || 'Dashboard'
   const handleLogout = async () => {
     await logoutDemoSession()

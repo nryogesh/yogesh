@@ -1,6 +1,6 @@
 # Implementation Status
 
-Audit date: 2026-12-06
+Audit date: 2026-12-14
 
 This status records the read-only Phase 0 audit and the evidence available before further implementation. A passing build or test suite does not imply that a feature meets its full specification.
 
@@ -23,7 +23,25 @@ Baseline validation on 2026-12-06:
 **PARTIAL**
 
 - **COMPLETE (inspection only):** 24 fixtures are registered. Their IDs, method entrypoints, starter presence, sample/additional case counts, and sample input field names were enumerated without outputting expected values.
-- **PARTIAL:** Java fixtures provide method-based starters. C, C++, and Python receive generic stdin starter templates and a generic object-to-stdin serializer; fixture-specific input/output contracts are not represented for those languages.
+- **COMPLETE:** Java, C, C++, and Python starter metadata is generated for all 24 registered fixtures. C, C++, and Python starters include TODO implementation locations and fixture-aware stdin field setup.
+- **ADDED:** A 24-fixture live Docker matrix test is registered for Java, C, C++, and Python, with accepted submissions for every sample and additional case. It is skipped rather than bypassed or falling back to host execution when Docker is unavailable.
+- **PARTIAL — live verification blocker:** Docker Desktop/daemon was unavailable during this pass, so live execution counts are not claimed. Static/mocked coverage passes, but 24-fixture live verification remains pending in a Docker-enabled environment.
+- **ADDED:** Run custom-input JSON and plain stdin contract coverage now verifies C/C++/Python stdin serialization and Java JSON-array parsing paths.
+- **VERIFIED:** Compile-error, runtime-error, timeout, incorrect-answer, oversized-response, rejected-source, invalid-assignment, authentication, and hidden-data-response behavior remains covered by mocked worker/API tests.
+
+**Phase 1 validation result**
+
+- Registered fixtures: 24.
+- Live Docker fixtures verified: 0 for Java, 0 for C, 0 for C++, 0 for Python because the Docker daemon was unavailable.
+- Matrix coverage is registered for 24 fixtures per language and will execute without host fallback when Docker is started.
+- Complete backend suite: 107 passed, 0 failed, 1 Docker-matrix test skipped.
+- Frontend suite: 30 passed, 0 failed.
+- Frontend production build: passed.
+
+**Remaining Phase 1 failures**
+
+- Live Docker fixture execution: blocked by an unavailable Docker Desktop/daemon.
+- No remaining code/test failures were observed in the complete backend and frontend suites.
 - **PARTIAL:** Prior live Docker verification covers `pf-assignment-1` only. No live evidence covers the other 23 fixtures or every language/fixture pairing.
 - **PARTIAL:** The worker uses restricted Docker containers (network disabled, read-only root, CPU/memory/PID limits, capability drop, non-root user, bounded wall time/output, and temporary workspace cleanup). Success/timeout cleanup was exercised in prior tests; full failure-mode and host-file isolation coverage remains unverified.
 - **PARTIAL:** The authenticated public API normalizes evaluation results and does not return worker fixture inputs or expected values in the tested responses. The starter endpoint returns public sample cases. A confirmed reference-solution endpoint also exists and needs review against the no-reference-exposure requirement.

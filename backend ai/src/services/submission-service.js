@@ -67,7 +67,7 @@ export class SubmissionService {
 
     const sandboxUrl = this.getSandboxUrl()
     if (!sandboxUrl) {
-      return { available: false, message: 'Set JAVA_SANDBOX_URL to enable Java evaluation.' }
+      return { available: false, message: 'Set JAVA_SANDBOX_URL to enable isolated evaluation.' }
     }
 
     if (isLoopbackUrl(sandboxUrl) && !this.getSandboxToken()) {
@@ -76,6 +76,9 @@ export class SubmissionService {
 
     try {
       const response = await this.fetchImpl(`${sandboxUrl.replace(/\/$/, '')}/health`, {
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(1500)
+          : undefined,
         headers: {
           Authorization: `Bearer ${this.getSandboxToken()}`,
         },
@@ -105,7 +108,7 @@ export class SubmissionService {
       if (isLoopbackUrl(sandboxUrl)) {
         return {
           available: false,
-          message: 'The Java evaluation worker at http://127.0.0.1:3002 could not be reached. Start Docker Desktop and the worker before evaluating Java assignments.',
+          message: `The Java evaluation worker at ${sandboxUrl.replace(/\/$/, '')} could not be reached. Start Docker Desktop and the worker before evaluating Java assignments.`,
         }
       }
 
@@ -149,6 +152,9 @@ export class SubmissionService {
       const response = await this.fetchImpl(`${sandboxUrl.replace(/\/$/, '')}${endpoint}`, {
         method: 'POST',
         redirect: 'error',
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(10000)
+          : undefined,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.getSandboxToken()}`,
@@ -157,6 +163,7 @@ export class SubmissionService {
           assignmentId,
           language,
           entrypoint: javaEvaluationCases[assignmentId].entrypoint,
+          methodName: javaEvaluationCases[assignmentId].methodName,
           source,
           customInput,
         } : {
@@ -175,7 +182,7 @@ export class SubmissionService {
         throw new SubmissionServiceError('The Java execution service returned an oversized response.', 502)
       }
       const result = JSON.parse(body)
-      return this.normalizeRunResult(result)
+      return this.normalizeRunResult(result, language)
     } catch (error) {
       if (error instanceof SubmissionServiceError) throw error
       if (error instanceof SyntaxError) throw new SubmissionServiceError('The Java execution service returned an invalid response.', 502)
@@ -226,6 +233,9 @@ export class SubmissionService {
       const response = await this.fetchImpl(`${sandboxUrl.replace(/\/$/, '')}/evaluate`, {
         method: 'POST',
         redirect: 'error',
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(12000)
+          : undefined,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.getSandboxToken()}`,
@@ -388,11 +398,12 @@ export class SubmissionService {
     throw new SubmissionServiceError('The Java evaluation service returned an invalid result payload.', 502)
   }
 
-  normalizeRunResult(result) {
+  normalizeRunResult(result, language = 'java') {
+    const languageName = { c: 'C', cpp: 'C++', java: 'Java', python: 'Python' }[language] || 'code'
     if (result?.status === 'compile_error') {
       const diagnostics = Array.isArray(result.diagnostics) ? result.diagnostics.slice(0, 3).map((entry) => ({
         line: Number(entry?.line) || null,
-        message: this.sanitizeCompilerMessage(entry),
+        message: this.sanitizeCompilerMessage(entry, language),
       })) : []
       return {
         status: 'compile_error',
@@ -403,7 +414,7 @@ export class SubmissionService {
         results: [],
         output: '',
         diagnostics,
-        feedback: 'Compilation failed. Fix the highlighted Java errors and try again.',
+        feedback: `Compilation failed. Fix the highlighted ${languageName} errors and try again.`,
         message: 'Compilation failed.',
       }
     }
@@ -502,9 +513,54 @@ export function getJavaSubmissionStarter(assignmentId) {
 export function getLanguageSubmissionStarter(assignmentId, language) {
   const fixture = javaEvaluationCases[assignmentId]
   if (!fixture?.methodName) return null
-  if (language === 'c') return '#include <stdio.h>\n\nint main(void) {\n    // Read input from standard input and print the result.\n    return 0;\n}'
-  if (language === 'cpp') return '#include <iostream>\nusing namespace std;\n\nint main() {\n    // Read input from standard input and print the result.\n    return 0;\n}'
-  if (language === 'python') return 'import sys\n\n# Read input from sys.stdin and print the result.\n'
+
+  const sampleInput = fixture.samples?.[0]?.input || {}
+  const arrayKeys = Object.entries(sampleInput)
+    .filter(([, value]) => Array.isArray(value))
+    .map(([key]) => key)
+  const stringKeys = Object.entries(sampleInput)
+    .filter(([, value]) => typeof value === 'string')
+    .map(([key]) => key)
+  const integerKeys = Object.entries(sampleInput)
+    .filter(([, value]) => Number.isInteger(value))
+    .map(([key]) => key)
+
+  if (language === 'c') {
+    const declarations = [
+      ...arrayKeys.map((key) => `int ${key}_count = 0;`),
+      ...integerKeys.map((key) => `int ${key} = 0;`),
+      ...stringKeys.map((key) => `char ${key}[4096];`),
+    ].join('\n    ')
+    const reads = [
+      ...arrayKeys.map((key) => `if (scanf("%d", &${key}_count) != 1) return 0;\n    int ${key}[${key}_count + 1];\n    for (int i = 0; i < ${key}_count; i++) scanf("%d", &${key}[i]);`),
+      ...integerKeys.map((key) => `if (scanf("%d", &${key}) != 1) return 0;`),
+      ...stringKeys.map((key) => `scanf(" %[^\n]", ${key});`),
+    ].join('\n    ')
+    return `#include <stdio.h>\n\nint main(void) {\n    ${declarations}\n    ${reads}\n\n    // TODO: implement ${fixture.methodName} and print the result.\n    return 0;\n}`
+  }
+
+  if (language === 'cpp') {
+    const declarations = [
+      ...arrayKeys.map((key) => `int ${key}_count = 0;`),
+      ...integerKeys.map((key) => `int ${key} = 0;`),
+      ...stringKeys.map((key) => `string ${key};`),
+    ].join('\n    ')
+    const reads = [
+      ...arrayKeys.map((key) => `if (!(cin >> ${key}_count)) return 0;\n    vector<int> ${key}(${key}_count);\n    for (int &value : ${key}) cin >> value;`),
+      ...integerKeys.map((key) => `if (!(cin >> ${key})) return 0;`),
+      ...stringKeys.map((key) => `getline(cin >> ws, ${key});`),
+    ].join('\n    ')
+    return `#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ${declarations}\n    ${reads}\n\n    // TODO: implement ${fixture.methodName} and print the result.\n    return 0;\n}`
+  }
+
+  if (language === 'python') {
+    const arrayReads = arrayKeys.map((key) => `${key}_count = int(lines.pop(0)); ${key} = list(map(int, lines.pop(0).split()))[:${key}_count]`).join('\n')
+    const integerReads = integerKeys.map((key) => `${key} = int(lines.pop(0))`).join('\n')
+    const stringReads = stringKeys.map((key) => `${key} = lines.pop(0)`).join('\n')
+    const reads = [arrayReads, integerReads, stringReads].filter(Boolean).join('\n')
+    return `import sys\n\nlines = sys.stdin.read().splitlines()\n${reads}\n\n# TODO: implement ${fixture.methodName} and print the result.\n`
+  }
+
   return null
 }
 

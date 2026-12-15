@@ -159,7 +159,7 @@ Submitted source is never executed by the Express API. A separately started work
 
 6. Start the existing frontend and API normally. The assignment starter endpoint checks the authenticated worker health endpoint before enabling evaluation.
 
-The worker is deliberately not part of the root `npm run dev` command: frontend and API development can continue when Docker is stopped, and submission remains disabled until the separate worker is healthy. The worker requires Node.js, Docker Desktop with a running daemon, and pinned runtime images. It requires a token at least 32 characters long and binds only to `127.0.0.1`.
+The root `npm run dev` command starts the frontend, API, and isolated worker together. It generates a process-local bearer token when no valid `JAVA_SANDBOX_TOKEN` is configured, so the API and worker share a matching credential. The worker requires Docker Desktop for live execution and binds only to `127.0.0.1`; if Docker is stopped, the health endpoint reports unavailable and submission remains disabled rather than falling back to host execution. It requires a token at least 32 characters long.
 
 Run adapters:
 
@@ -167,12 +167,12 @@ Run adapters:
 - C and C++: `gcc:14.2.0`
 - Python: `python:3.12-slim`
 
-Java Submit evaluation is the only full hidden-test mode currently registered. C, C++, and Python Run execution is isolated and custom-input driven. Unsupported Submit modes are rejected explicitly rather than simulated.
+Java Submit evaluation uses registered fixture entrypoints and hidden test cases. C, C++, and Python Submit evaluation runs the submitted source against the registered fixture stdin contracts. Run mode remains custom-input driven. Unsupported assignments or languages are rejected explicitly rather than simulated.
 
-The Java worker currently supports the existing `pf-assignment-1` fixture and its `Solution.sum(int[])` entrypoint for Run and Submit. Other assignments remain unavailable until evaluation fixtures and matching evaluators are authored. C, C++, and Python Run requests execute arbitrary source without host-process fallback.
+Assignment-specific Java and non-Java submit metadata is returned as starter templates. C, C++, and Python templates read the fixture's array, scalar, and string fields from stdin before exposing a TODO implementation location.
 
 Each submission gets a disposable container with the fixed JDK image, no network, a read-only root filesystem and source mount, a non-root user, all Linux capabilities dropped, no-new-privileges, a 256 MB memory ceiling, 0.5 CPU, a 64-process limit, bounded output, and an 8-second wall-time limit. Compiler diagnostics are reduced to safe codes and line numbers; runtime output and private test data are not returned to the browser. The container and temporary source directory are removed after each request.
 
 For a trusted remote worker, keep HTTPS and bearer authentication. Plain HTTP is accepted only for loopback addresses. Do not point this setting at a generic code runner or an untrusted URL.
 
-The backend sends `POST {JAVA_SANDBOX_URL}/evaluate` with Java source, the existing assignment ID, an entrypoint, private test cases, and requested limits. The public API returns aggregate sample counts and whether additional checks passed; it never returns private fixtures, expected outputs, reference solutions, or raw worker diagnostics. The worker returns either one boolean result per test case, a safe compile-error code and line, or a runtime-error/timeout status. Starter metadata marks evaluation unavailable unless fixtures and a healthy worker are both present. Assignment completion is recorded only after all fixture cases pass.
+The backend sends `POST {JAVA_SANDBOX_URL}/evaluate` with source, the assignment ID, the requested language, and private test cases. Java requests also include an entrypoint and method name. The public API returns aggregate sample counts and whether additional checks passed; it never returns private fixtures, expected outputs, reference solutions, or raw worker diagnostics. The worker returns either one boolean result per test case, a safe compile-error code and line, or a runtime-error/timeout status. Starter metadata marks evaluation unavailable unless fixtures and a healthy worker are both present. Assignment completion is recorded only after all fixture cases pass.

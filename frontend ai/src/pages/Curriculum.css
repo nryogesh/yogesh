@@ -83,6 +83,10 @@
 .topic-difficulty-group>p{margin:0}
 .topic-tutor{padding-bottom:8px}
 .topic-tutor .primary-button{width:max-content;margin-top:5px}
+.language-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}
+.language-tab{min-height:34px;padding:7px 12px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--muted);font-size:11px;font-weight:700;cursor:pointer}
+.language-tab:hover{border-color:var(--accent);color:var(--text)}
+.language-tab.active{border-color:var(--accent);background:var(--soft);color:var(--accent)}
 .curriculum-unavailable .text-button{display:inline-flex;vertical-align:baseline}
 .topic-difficulty-group .difficulty.beginner{color:var(--accent);background:var(--soft)}
 .topic-difficulty-group .difficulty.intermediate{color:var(--accent);background:var(--soft)}

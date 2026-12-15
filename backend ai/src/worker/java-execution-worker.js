@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import express from 'express'
+import { javaEvaluationCases } from '../data/evaluation-cases.js'
 
 const JAVA_IMAGE = 'eclipse-temurin:21-jdk-jammy'
 const MAX_SOURCE_BYTES = 24000
@@ -302,24 +303,42 @@ export async function evaluateJavaRequest(request, {
   }
 }
 
-function parseRunArray(customInput) {
-  if (customInput == null) return []
+function parseRunInput(customInput) {
+  if (customInput == null) return {}
   if (typeof customInput !== 'string') throw new WorkerInputError('Custom input must be a string.')
   const trimmed = customInput.trim()
-  if (!trimmed) return []
+  if (!trimmed) return {}
   if (Buffer.byteLength(trimmed, 'utf8') > 4096) throw new WorkerInputError('Custom input is too large.')
-  const cleaned = trimmed.replace(/^\[|\]$/g, '').replace(/,/g, ' ')
-  const tokens = cleaned.split(/\s+/).filter(Boolean)
-  if (tokens.length > 100000) throw new WorkerInputError('Custom input contains too many values.')
-  const values = tokens.map((token) => {
-    if (!/^-?\d+$/.test(token)) throw new WorkerInputError('Custom input must contain integer values.')
-    const value = Number(token)
-    if (!Number.isSafeInteger(value) || value < -2147483648 || value > 2147483647) {
-      throw new WorkerInputError('Custom input values must fit in a signed 32-bit integer.')
+
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new WorkerInputError('Custom input JSON must be an object.')
+      }
+      return parsed
+    } catch (error) {
+      if (error instanceof WorkerInputError) throw error
+      throw new WorkerInputError('Custom input must be valid JSON or plain stdin text.')
     }
-    return value
-  })
-  return values
+  }
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (!Array.isArray(parsed)) throw new WorkerInputError('Custom input array is invalid.')
+      return { values: parsed }
+    } catch (error) {
+      if (error instanceof WorkerInputError) throw error
+      throw new WorkerInputError('Custom input must be valid JSON or plain stdin text.')
+    }
+  }
+
+  const tokens = trimmed.split(/\s+/).filter(Boolean)
+  if (tokens.length > 100000) throw new WorkerInputError('Custom input contains too many values.')
+  if (tokens.every((token) => /^-?\d+$/.test(token))) {
+    return { values: tokens.map((token) => Number(token)) }
+  }
+  return { s: trimmed }
 }
 
 export async function runJavaRequest(request, {
@@ -327,17 +346,29 @@ export async function runJavaRequest(request, {
   tempDirectory = os.tmpdir(),
   nonceFactory = () => randomBytes(12).toString('hex'),
 } = {}) {
-  if (!request || request.language !== 'java' || request.assignmentId !== 'pf-assignment-1') {
-    throw new WorkerInputError('This Java worker only supports the current Java assignment for Run mode.')
+  if (!request || request.language !== 'java') {
+    throw new WorkerInputError('This Run worker requires language=java.')
   }
-
-  if (request.entrypoint !== 'Solution.sum(int[])') {
+  const fixture = javaEvaluationCases[request.assignmentId]
+  if (!fixture) {
+    throw new WorkerInputError('Run tests are not available for this assignment.')
+  }
+  if (request.entrypoint !== fixture.entrypoint || request.methodName !== fixture.methodName) {
     throw new WorkerInputError('The requested Java entrypoint is not supported.')
   }
   if (typeof request.source !== 'string' || !request.source.trim() || Buffer.byteLength(request.source, 'utf8') > MAX_SOURCE_BYTES) {
     throw new WorkerInputError('Java source must contain 1 to 24000 UTF-8 bytes.')
   }
-  const values = parseRunArray(request.customInput)
+  const input = parseRunInput(request.customInput)
+  const args = javaArgs(input, fixture.entrypoint)
+  const declarations = args.map((arg, argIndex) => {
+    if (arg.type === 'Harness.ListNode') return `Harness.ListNode arg${argIndex} = buildList(${javaLiteral(input.values || [])});`
+    if (arg.type === 'Harness.TreeNode') return `Harness.TreeNode arg${argIndex} = buildTree(${javaLiteral(input.values || [])});`
+    if (arg.type === 'int[]') return `int[] arg${argIndex} = ${arg.expression};`
+    if (arg.type === 'String') return `String arg${argIndex} = ${arg.expression};`
+    return `${arg.type} arg${argIndex} = ${arg.expression};`
+  }).join('\n')
+  const argNames = args.map((_arg, argIndex) => `arg${argIndex}`).join(', ')
   const deadline = Date.now() + MAX_WALL_TIME_MS
   const directory = await mkdtemp(path.join(tempDirectory, 'dsa-java-run-'))
   const evaluatorName = `DsaRun_${nonceFactory()}`
@@ -346,10 +377,29 @@ export async function runJavaRequest(request, {
   try {
     await Promise.all([
       writeFile(path.join(directory, 'Solution.java'), request.source, { encoding: 'utf8', flag: 'wx' }),
-      writeFile(path.join(directory, `${evaluatorName}.java`), `final class ${evaluatorName} {
-  public static void main(String[] args) {
-    int[] values = new int[]{${values.join(',')}};
-    System.out.println(new Solution().sum(values));
+      writeFile(path.join(directory, 'Harness.java'), `final class Harness {
+  static class ListNode { int val; ListNode next; ListNode(int val){this.val=val;} }
+  static class TreeNode { int val; TreeNode left, right; TreeNode(int val){this.val=val;} }
+}
+`, { encoding: 'utf8', flag: 'wx' }),
+      writeFile(path.join(directory, `${evaluatorName}.java`), `import java.lang.reflect.*; import java.util.*;
+final class ${evaluatorName} {
+  static Harness.ListNode buildList(int[] values) { if(values.length==0)return null; Harness.ListNode head=new Harness.ListNode(values[0]); Harness.ListNode tail=head; for(int i=1;i<values.length;i++){tail.next=new Harness.ListNode(values[i]);tail=tail.next;} return head; }
+  static Harness.TreeNode buildTree(int[] values) { if(values.length==0)return null; Harness.TreeNode[] nodes=new Harness.TreeNode[values.length]; for(int i=0;i<values.length;i++) if(values[i]!=-2147483648) nodes[i]=new Harness.TreeNode(values[i]); for(int i=0;i<values.length;i++){if(nodes[i]==null)continue;int l=2*i+1,r=2*i+2;if(l<values.length&&nodes[l]!=null)nodes[i].left=nodes[l];if(r<values.length&&nodes[r]!=null)nodes[i].right=nodes[r];} return nodes[0]; }
+  static Object invoke(Object... args) throws Exception {
+    Method method=null;
+    for(Method candidate:new Solution().getClass().getDeclaredMethods()){if(candidate.getName().equals(${javaLiteral(fixture.methodName)})){method=candidate;break;}}
+    if(method==null)throw new NoSuchMethodException(${javaLiteral(fixture.methodName)});
+    method.setAccessible(true);
+    return method.invoke(new Solution(), args);
+  }
+  static String normalize(Object value) {
+    if(value!=null){ if(value instanceof Harness.ListNode){StringJoiner j=new StringJoiner(", ", "[", "]");Harness.ListNode cur=(Harness.ListNode)value;while(cur!=null){j.add(String.valueOf(cur.val));cur=cur.next;}return j.toString().replace(" ","");} if(value instanceof int[])return Arrays.toString((int[])value).replace(" ",""); if(value instanceof boolean[])return Arrays.toString((boolean[])value).replace(" ",""); if(value instanceof Iterable){StringJoiner j=new StringJoiner(", ", "[", "]");for(Object v:(Iterable<?>)value){j.add(String.valueOf(v));}return j.toString().replace(" ","");} return String.valueOf(value);}
+    return "null";
+  }
+  public static void main(String[] args) throws Exception {
+${declarations}
+    System.out.println(normalize(invoke(${argNames})));
   }
 }
 `, { encoding: 'utf8', flag: 'wx' }),
@@ -377,7 +427,7 @@ export async function runJavaRequest(request, {
     }
     const compile = await dockerCommand([
       'exec', containerId, 'javac', '-proc:none', '-d', '/tmp',
-      '/input/Solution.java', `/input/${evaluatorName}.java`,
+      '/input/Harness.java', '/input/Solution.java', `/input/${evaluatorName}.java`,
     ], { timeoutMs: availableTime(deadline), maxOutputBytes: MAX_OUTPUT_BYTES })
     if (compile.timedOut) return { status: 'timeout' }
     if (compile.outputLimit) return { status: 'compile_error', diagnostics: [{ code: 'SYNTAX_ERROR', line: null }] }
@@ -411,7 +461,20 @@ export async function executeLanguageRequest(request, {
   if (typeof request.source !== 'string' || !request.source.trim() || Buffer.byteLength(request.source, 'utf8') > MAX_SOURCE_BYTES) {
     throw new WorkerInputError('Source must contain 1 to 24000 UTF-8 bytes.')
   }
-  const customInput = typeof request.customInput === 'string' ? request.customInput : ''
+  const customInputValue = typeof request.customInput === 'string' ? request.customInput : ''
+  let customInput = customInputValue
+  if (customInputValue.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(customInputValue)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new WorkerInputError('Custom input JSON must be an object.')
+      }
+      customInput = languageStdin(parsed)
+    } catch (error) {
+      if (error instanceof WorkerInputError) throw error
+      throw new WorkerInputError('Custom input must be valid JSON or plain stdin text.')
+    }
+  }
   if (Buffer.byteLength(customInput, 'utf8') > 4096) throw new WorkerInputError('Custom input is too large.')
 
   const directory = await mkdtemp(path.join(tempDirectory, 'dsa-language-run-'))
@@ -475,7 +538,7 @@ function languageStdin(input) {
   for (const [, value] of entries) {
     if (Array.isArray(value)) {
       lines.push(String(value.length))
-      lines.push(value.join(' '))
+      lines.push(value.map((item) => item === null ? '-2147483648' : String(item)).join(' '))
     } else if (value === null) {
       lines.push('0')
     } else {
@@ -504,15 +567,13 @@ export async function evaluateLanguageRequest(request, {
   }
 
   const startedAt = Date.now()
-  const deadline = startedAt + MAX_WALL_TIME_MS
   const directory = await mkdtemp(path.join(tempDirectory, 'dsa-language-eval-'))
   const filename = request.language === 'c' ? 'main.c' : request.language === 'cpp' ? 'main.cpp' : 'main.py'
   try {
     await writeFile(path.join(directory, filename), request.source, { encoding: 'utf8', flag: 'wx' })
     const results = []
     for (let index = 0; index < request.testCases.length; index++) {
-      const remainingTimeMs = deadline - Date.now()
-      if (remainingTimeMs <= 0) return { status: 'timeout' }
+      const caseDeadline = Date.now() + MAX_WALL_TIME_MS
 
       const testCase = request.testCases[index]
       const stdin = languageStdin(testCase.input)
@@ -543,11 +604,10 @@ export async function evaluateLanguageRequest(request, {
         ]
       }
       const execution = await dockerCommand(args, {
-        timeoutMs: Math.min(MAX_WALL_TIME_MS, remainingTimeMs),
+        timeoutMs: Math.max(1, caseDeadline - Date.now()),
         maxOutputBytes: MAX_OUTPUT_BYTES,
       })
       if (execution.timedOut) return { status: 'timeout' }
-      if (Date.now() >= deadline) return { status: 'timeout' }
       if (execution.outputLimit) return { status: 'runtime_error' }
       if (execution.failedToStart || execution.exitCode === null) throw new WorkerUnavailableError('LANGUAGE_WORKER_START_FAILED')
       if (execution.exitCode !== 0) {

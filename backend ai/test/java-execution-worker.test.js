@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createServer } from 'node:http'
 import express from 'express'
@@ -6,6 +7,8 @@ import {
   createJavaWorkerApp,
   evaluateLanguageRequest,
   evaluateJavaRequest,
+  executeLanguageRequest,
+  runJavaRequest,
   WorkerInputError,
 } from '../src/worker/java-execution-worker.js'
 
@@ -152,6 +155,66 @@ test('worker preserves incorrect-answer results for the backend evaluator', asyn
     status: 'completed',
     results: [{ passed: true }, { passed: false }, { passed: true }, { passed: false }],
   })
+})
+
+test('Run custom input supports registered Java fixtures beyond the first assignment', async () => {
+  const result = await runJavaRequest({
+    language: 'java',
+    assignmentId: 'arrays-assignment-1',
+    entrypoint: 'Solution.findMax(int[])',
+    methodName: 'findMax',
+    source: 'class Solution { public int findMax(int[] values) { return 9; } }',
+    customInput: '{"values":[2,7,1,9,4]}',
+  }, {
+    nonceFactory: () => 'array-run',
+    dockerCommand: async (args) => {
+      if (args[0] === 'create') return dockerSuccess('abcdef123456')
+      if (args[0] === 'exec' && args[2] === 'javac') return dockerSuccess()
+      if (args[0] === 'exec' && args[2] === 'java') return dockerSuccess('9\n')
+      return dockerSuccess()
+    },
+  })
+
+  assert.equal(result.status, 'completed')
+  assert.equal(result.output, '9')
+})
+
+test('Run custom input accepts JSON fixtures and plain stdin consistently', async () => {
+  const javaResult = await runJavaRequest({
+    language: 'java',
+    assignmentId: 'pf-assignment-1',
+    entrypoint: 'Solution.sum(int[])',
+    source: 'class Solution { public int sum(int[] values) { return 0; } }',
+    customInput: '{"values":[3,5,7]}',
+  }, {
+    nonceFactory: () => 'json-run',
+    dockerCommand: async (args) => {
+      if (args[0] === 'create') return dockerSuccess('abcdef123456')
+      if (args[0] === 'exec' && args[2] === 'javac') return dockerSuccess()
+      if (args[0] === 'exec' && args[2] === 'java') return dockerSuccess('15\n')
+      return dockerSuccess()
+    },
+  })
+  assert.equal(javaResult.status, 'completed')
+
+  let languageInput = ''
+  const languageResult = await executeLanguageRequest({
+    language: 'python',
+    source: 'import sys\nprint(sum(map(int, sys.stdin.read().split()[1:])))',
+    customInput: '{"values":[3,5,7],"target":9}',
+  }, {
+    dockerCommand: async (args) => {
+      const mount = args.find((arg) => arg.startsWith('type=bind,source='))
+      if (mount) {
+        const sourceMarker = 'source='
+        const directory = mount.slice(mount.indexOf(sourceMarker) + sourceMarker.length).split(',target=')[0]
+        languageInput = await readFile(`${directory}\\input.txt`, 'utf8')
+      }
+      return dockerSuccess('8\n')
+    },
+  })
+  assert.equal(languageResult.status, 'passed')
+  assert.equal(languageInput, '3\n3 5 7\n9\n')
 })
 
 test('worker HTTP API requires a token and returns bounded evaluation errors', async () => {

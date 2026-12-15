@@ -15,7 +15,7 @@
     "build:frontend": "npm run build --workspace=dsa-ai",
     "build": "npm run build --workspace=dsa-ai",
     "lint": "npm run lint --workspace=dsa-ai",
-    "dev": "concurrently --kill-others --names frontend,backend \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev": "node scripts/dev.mjs",
     "prestart": "npm run build",
     "start": "node server.js",
     "dev:frontend": "npm run dev --workspace=dsa-ai -- --host 0.0.0.0",
