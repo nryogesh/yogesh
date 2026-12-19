@@ -21,6 +21,7 @@
     "dev:frontend": "npm run dev --workspace=dsa-ai -- --host 0.0.0.0",
     "dev:backend": "npm run dev --workspace=mentor-ai-backend",
     "worker": "npm run worker --workspace=mentor-ai-backend",
+    "validate:questions": "node scripts/validate-question-bank.mjs",
     "test": "npm test --workspace=dsa-ai && npm test --workspace=mentor-ai-backend"
   },
   "devDependencies": {

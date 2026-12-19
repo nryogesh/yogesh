@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import test from 'node:test'
+import { createJavaWorkerApp } from '../src/worker/java-execution-worker.js'
 import { javaEvaluationCases } from '../src/data/evaluation-cases.js'
 import { buildSubmissionInput, SubmissionInputError } from '../src/models/submission.js'
 import { SubmissionService, SubmissionServiceError } from '../src/services/submission-service.js'
@@ -141,15 +143,21 @@ test('missing sandbox configuration and unconfigured assignments fail closed', a
     configuredService.evaluate({ assignmentId: 'arrays-assignment-2', source: 'class Solution {}' }),
     (error) => error instanceof SubmissionInputError && error.statusCode === 501
   )
+
+  const missingTokenService = new SubmissionService({ sandboxUrl: 'http://127.0.0.1:3002' })
+  await assert.rejects(
+    missingTokenService.run({ assignmentId: 'pf-assignment-1', source: 'class Solution {}' }),
+    (error) => error instanceof SubmissionServiceError && /same JAVA_SANDBOX_TOKEN/i.test(error.message)
+  )
 })
 
-test('loopback worker availability requires an authenticated healthy Docker worker', async () => {
+test('loopback worker availability checks public worker health', async () => {
   const availableService = new SubmissionService({
     sandboxUrl: 'http://127.0.0.1:3002',
     sandboxToken: 'test-worker-token',
     fetchImpl: async (url, options) => {
       assert.equal(url.toString(), 'http://127.0.0.1:3002/health')
-      assert.equal(options.headers.Authorization, 'Bearer test-worker-token')
+      assert.equal(options.headers, undefined)
       return { ok: true, json: async () => ({ available: true }) }
     },
   })
@@ -167,6 +175,48 @@ test('loopback worker availability requires an authenticated healthy Docker work
   assert.equal(await unavailableService.isEvaluationAvailable('pf-assignment-1'), false)
   assert.equal(await availableService.isEvaluationAvailable('arrays-assignment-1'), true)
   assert.match((await unavailableService.getEvaluationStatus('pf-assignment-1')).message, /Docker Desktop is unavailable/i)
+})
+
+test('backend reaches the worker with its configured bearer token', async () => {
+  const sharedToken = 'integration-worker-token-that-is-at-least-32-characters'
+  let receivedSource = ''
+  const app = createJavaWorkerApp({
+    token: sharedToken,
+    dockerCommand: async () => ({ exitCode: 0, stdout: 'Docker server', stderr: '', timedOut: false, failedToStart: false }),
+    run: async (payload) => {
+      receivedSource = payload.source
+      return { status: 'completed', output: '15' }
+    },
+  })
+  const server = createServer(app)
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`
+    const service = new SubmissionService({
+      sandboxUrl: url,
+      sandboxToken: sharedToken,
+    })
+    const source = 'class Solution { public int sum(int[] values) { return 15; } }'
+
+    const health = await fetch(`${url}/health`)
+    assert.equal(health.status, 200)
+
+    await assert.rejects(
+      new SubmissionService({ sandboxUrl: url, sandboxToken: 'different-token-that-is-also-long-enough-123' })
+        .run({ assignmentId: 'pf-assignment-1', source }),
+      (error) => error instanceof SubmissionServiceError && /backend and worker use the same token/i.test(error.message)
+    )
+
+    const result = await service.run({ assignmentId: 'pf-assignment-1', source, customInput: '{"values":[3,5,7]}' })
+    assert.equal(result.status, 'passed')
+    assert.equal(result.output, '15')
+    assert.equal(receivedSource, source)
+  } finally {
+    const closed = new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+    server.closeAllConnections()
+    await closed
+  }
 })
 
 test('loopback worker status distinguishes missing token and unreachable worker', async () => {

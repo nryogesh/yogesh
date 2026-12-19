@@ -4,16 +4,7 @@ This backend powers the AI tutor for the DSA learning platform. It is designed t
 
 ## 1) Create the environment
 
-Open PowerShell in VS Code and run:
-
-```powershell
-cd "c:\Users\nryog\OneDrive\Desktop\agent\backend ai"
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-This project is using a lightweight Node.js backend, so the usual setup is:
+From the repository root:
 
 ```powershell
 cd "c:\Users\nryog\OneDrive\Desktop\agent\backend ai"
@@ -37,6 +28,8 @@ AI_PROVIDER=local
 ANTHROPIC_API_KEY=
 LOCAL_MODEL_URL=http://localhost:11434
 LOCAL_MODEL_NAME=llama3.1:8b
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
 ```
 
 Do not commit `.env`.
@@ -101,7 +94,27 @@ LOCAL_MODEL_NAME=llama3.1:8b
 
 If no local model is running, the backend gracefully returns a helpful message instead of crashing.
 
-## 7) Add Claude later
+## 7) Configure Gemini
+
+Set a Gemini API key server-side and choose an enabled model:
+
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=<server-side-key>
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_REQUEST_TIMEOUT_MS=25000
+GEMINI_MAX_OUTPUT_TOKENS=2048
+```
+
+Verify readiness without exposing the key:
+
+```powershell
+curl http://127.0.0.1:3001/api/health/ai/live
+```
+
+Do not enable live AI claims until this endpoint reports `ready: true`.
+
+## 8) Add Claude later
 
 When ready for Claude, set:
 
@@ -157,7 +170,9 @@ Submitted source is never executed by the Express API. A separately started work
    npm run worker
    ```
 
-6. Start the existing frontend and API normally. The assignment starter endpoint checks the authenticated worker health endpoint before enabling evaluation.
+6. Start the existing frontend and API normally. The assignment starter endpoint checks worker health before enabling evaluation.
+
+The worker's `/health` endpoint is public and returns only Docker availability; `/run`, `/execute`, and `/evaluate` remain bearer-token protected. Both the backend and standalone worker load `JAVA_SANDBOX_TOKEN` from this backend `.env` file (unless explicitly overridden by the process environment). When using `npm run dev`, the launcher supplies one shared token to both processes. If execution returns a token-rejection error, verify both processes use the same value and restart them; tokens are never returned by the API or written to logs.
 
 The root `npm run dev` command starts the frontend, API, and isolated worker together. It generates a process-local bearer token when no valid `JAVA_SANDBOX_TOKEN` is configured, so the API and worker share a matching credential. The worker requires Docker Desktop for live execution and binds only to `127.0.0.1`; if Docker is stopped, the health endpoint reports unavailable and submission remains disabled rather than falling back to host execution. It requires a token at least 32 characters long.
 

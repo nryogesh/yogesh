@@ -16,6 +16,8 @@ function fallbackHint({ topic, difficulty, stage, reason }) {
     `For ${topic}, first identify the property or invariant that can guide your approach.`,
     `For ${topic}, use one of the stated constraints to choose a suitable approach, then trace a small example.`,
     `For ${topic}, outline the main steps and check the boundary case where the approach changes direction.`,
+    `For ${topic}, choose the state or data structure that makes the next transition explicit, then test one small example.`,
+    `For ${topic}, start by implementing the state update for a single example, then extend it carefully across the full input.`,
   ]
 
   return {
@@ -45,11 +47,13 @@ export class HintAgent {
       .filter((message) => message.role === 'assistant')
       .map((message) => message.content.trim())
       .filter(Boolean)
-    const stage = Math.min(3, Math.max(hintStage || 1, previousHints.length + 1))
+  const stage = Math.min(5, Math.max(hintStage || 1, previousHints.length + 1))
     const stageInstructions = [
-      'Stage 1 — conceptual direction: point to the relevant idea or invariant. Do not name specific implementation steps.',
-      'Stage 2 — focused direction: give one concrete next step or useful data structure, without laying out the whole algorithm.',
-      'Stage 3 — near-solution guidance: connect the key steps and boundary decision, but do not provide complete code or the full answer.',
+      'Stage 1 — Understand the problem: restate the goal and identify the input, output and constraints.',
+      'Stage 2 — Identify the concept: point to the relevant idea, invariant or data structure.',
+      'Stage 3 — Guide the approach: describe a high-level strategy without enumerating the complete implementation.',
+      'Stage 4 — Stronger hint: give the next concrete algorithmic decision or loop/state transition.',
+      'Stage 5 — Next implementation step: help identify the first implementation action while still not providing complete code or the final answer.',
     ]
 
     if (!(await this.provider.checkAvailability())) {

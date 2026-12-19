@@ -46,8 +46,8 @@ export function buildHintInput(input = {}) {
     throw new HintInputError('assignment_id must be a string between 1 and 80 characters')
   }
   const hintStage = input.hint_stage ?? input.hintStage ?? 1
-  if (!Number.isInteger(hintStage) || hintStage < 1 || hintStage > 3) {
-    throw new HintInputError('hint_stage must be an integer from 1 to 3')
+  if (!Number.isInteger(hintStage) || hintStage < 1 || hintStage > 5) {
+    throw new HintInputError('hint_stage must be an integer from 1 to 5')
   }
 
   return {

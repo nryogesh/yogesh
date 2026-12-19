@@ -77,10 +77,10 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
 
   // Sort
   if (sortBy === 'difficulty-asc') {
-    const diffOrder = { easy: 1, intermediate: 2, difficult: 3 }
+    const diffOrder = { normal: 1, easy: 2, medium: 3, hard: 4 }
     filteredProblems.sort((a, b) => (diffOrder[a.difficulty] || 2) - (diffOrder[b.difficulty] || 2))
   } else if (sortBy === 'difficulty-desc') {
-    const diffOrder = { easy: 1, intermediate: 2, difficult: 3 }
+    const diffOrder = { normal: 1, easy: 2, medium: 3, hard: 4 }
     filteredProblems.sort((a, b) => (diffOrder[b.difficulty] || 2) - (diffOrder[a.difficulty] || 2))
   } else if (sortBy === 'title') {
     filteredProblems.sort((a, b) => a.title.localeCompare(b.title))
@@ -94,9 +94,10 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
     : null
   const topicsList = ['All', ...new Set(allProblems.map((problem) => problem.topicName))]
   const difficultyGroups = [
+    { id: 'normal', label: 'Normal' },
     { id: 'easy', label: 'Easy' },
-    { id: 'intermediate', label: 'Intermediate' },
-    { id: 'difficult', label: 'Difficult' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'hard', label: 'Hard' },
   ].map((group) => ({
     ...group,
     count: allProblems.filter((problem) => problem.difficulty === group.id).length,
@@ -224,9 +225,10 @@ export default function PracticeWorkspace({ curriculum, progress, onProgressUpda
             style={{ background: '#121214', color: '#fff', border: '1px solid #27272a', borderRadius: '8px', padding: '9px 12px', fontSize: '13px' }}
           >
             <option value="All">All Difficulties</option>
+            <option value="normal">Normal</option>
             <option value="easy">Easy</option>
-            <option value="intermediate">Intermediate</option>
-            <option value="difficult">Difficult</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
           </select>
 
           {/* Status Filter */}
@@ -565,9 +567,9 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
       <p id="practice-language-help" className="practice-language-help">Run and Submit execute isolated source in Docker. Submit reports passed and failed fixture results.</p>
 
       {/* Split Workspace Layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 1fr) minmax(360px, 1.15fr)', gap: '16px', alignItems: 'start' }}>
+      <div className="practice-question-grid">
         {/* Left Panel: Description / Visualizer / Hints */}
-        <div className="panel" style={{ background: '#121214', border: '1px solid #27272a', borderRadius: '10px', overflow: 'hidden' }}>
+        <div className="practice-description-panel panel">
           {/* Left Tabs */}
           <div style={{ display: 'flex', borderBottom: '1px solid #27272a', background: '#0e0e11' }}>
             <button
@@ -631,7 +633,7 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
             </button>
           </div>
 
-          <div style={{ padding: '16px', maxHeight: '680px', overflowY: 'auto' }}>
+          <div className="practice-description-content">
             {/* Tab 1: Description */}
             {activeLeftTab === 'description' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -723,35 +725,34 @@ function ProblemDetailWorkspace({ problem, onBack, onProgressUpdate }) {
           </div>
         </div>
 
-        <section className="practice-solution-panel" aria-label="Reference solution">
-          {!solutionSource ? (
-            <>
-              <p>Reference code stays hidden until you request it. Try the problem and hints first.</p>
-              <button type="button" className="quiet-button" disabled={!evaluationAvailable} onClick={() => setSolutionConfirmationOpen(true)}>
-                View Solution
-              </button>
-            </>
-          ) : (
-            <div>
-              <h4>Reference solution</h4>
-              <p>Use this after attempting the problem to compare the method and implementation.</p>
-              <pre><code>{solutionSource}</code></pre>
-            </div>
-          )}
-          {solutionConfirmationOpen && (
-            <div className="practice-solution-confirm" role="dialog" aria-modal="true" aria-labelledby="solution-confirm-title">
-              <strong id="solution-confirm-title">Reveal the full solution?</strong>
-              <p>This will show the reference code. Consider trying the problem or revealing hints first.</p>
-              <button type="button" className="primary-button" disabled={solutionLoading} onClick={revealSolution}>
-                {solutionLoading ? 'Loading solution...' : 'Reveal Solution'}
-              </button>
-              <button type="button" className="quiet-button" disabled={solutionLoading} onClick={() => setSolutionConfirmationOpen(false)}>Cancel</button>
-            </div>
-          )}
-        </section>
-
-        {/* Right Panel: Java Code Editor & Evaluation Console */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* Right Panel: Code Editor & Evaluation Console */}
+        <div className="practice-editor-panel">
+          <section className="practice-solution-panel" aria-label="Reference solution">
+            {!solutionSource ? (
+              <>
+                <p>Reference code stays hidden until you request it. Try the problem and hints first.</p>
+                <button type="button" className="quiet-button" disabled={!evaluationAvailable} onClick={() => setSolutionConfirmationOpen(true)}>
+                  View Solution
+                </button>
+              </>
+            ) : (
+              <div>
+                <h4>Reference solution</h4>
+                <p>Use this after attempting the problem to compare the method and implementation.</p>
+                <pre><code>{solutionSource}</code></pre>
+              </div>
+            )}
+            {solutionConfirmationOpen && (
+              <div className="practice-solution-confirm" role="dialog" aria-modal="true" aria-labelledby="solution-confirm-title">
+                <strong id="solution-confirm-title">Reveal the full solution?</strong>
+                <p>This will show the reference code. Consider trying the problem or revealing hints first.</p>
+                <button type="button" className="primary-button" disabled={solutionLoading} onClick={revealSolution}>
+                  {solutionLoading ? 'Loading solution...' : 'Reveal Solution'}
+                </button>
+                <button type="button" className="quiet-button" disabled={solutionLoading} onClick={() => setSolutionConfirmationOpen(false)}>Cancel</button>
+              </div>
+            )}
+          </section>
           {(starterLoading || evaluationMessage) && (
             <p className="practice-evaluation-message" role="status">
               {starterLoading ? 'Loading the assignment starter and evaluator status…' : evaluationMessage}
@@ -1184,11 +1185,13 @@ function collectAllProblems(curriculum, progress, questionCatalog = []) {
 }
 
 function normalizeDifficulty(difficulty) {
-  if (['beginner', 'easy'].includes(String(difficulty).toLowerCase())) return 'easy'
-  if (['intermediate', 'medium'].includes(String(difficulty).toLowerCase())) return 'intermediate'
-  return 'difficult'
+  const value = String(difficulty).toLowerCase()
+  if (['normal', 'beginner'].includes(value)) return 'normal'
+  if (value === 'easy') return 'easy'
+  if (['intermediate', 'medium'].includes(value)) return 'medium'
+  return 'hard'
 }
 
 function difficultyLabel(difficulty) {
-  return { easy: 'Easy', intermediate: 'Intermediate', difficult: 'Difficult' }[difficulty] || 'Difficult'
+  return { normal: 'Normal', easy: 'Easy', medium: 'Medium', hard: 'Hard' }[difficulty] || 'Normal'
 }

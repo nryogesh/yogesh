@@ -83,3 +83,22 @@ test('chat service preserves the full assistant response including line breaks a
   const result = await service.handleChat({ message: 'Explain arrays.' })
   assert.equal(result.response, assistantResponse)
 })
+
+test('chat service blocks direct complete-solution requests during active practice', async () => {
+  let called = false
+  const service = new ChatService({
+    respond: async () => {
+      called = true
+      return { success: true, response: 'complete solution', agent: 'dsa_tutor', topic: 'Programming Fundamentals' }
+    },
+  })
+
+  const result = await service.handleChat({
+    message: 'Give me the complete solution and code.',
+    assignment_id: 'pf-assignment-1',
+  })
+
+  assert.equal(called, false)
+  assert.equal(result.spoilerProtected, true)
+  assert.match(result.response, /not reveal the complete code or final answer/)
+})

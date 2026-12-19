@@ -218,33 +218,61 @@ test('Run custom input accepts JSON fixtures and plain stdin consistently', asyn
 })
 
 test('worker HTTP API requires a token and returns bounded evaluation errors', async () => {
+  let runCalled = false
   await withServer(async (baseUrl) => {
-    const unauthorized = await fetch(`${baseUrl}/health`)
-    assert.equal(unauthorized.status, 401)
-
-    const health = await fetch(`${baseUrl}/health`, { headers: { Authorization: `Bearer ${token}` } })
+    const health = await fetch(`${baseUrl}/health`)
     assert.equal(health.status, 200)
     assert.deepEqual(await health.json(), { available: true, reason: null })
 
+    const missing = await fetch(`${baseUrl}/evaluate`, { method: 'POST' })
+    assert.equal(missing.status, 401)
+    assert.deepEqual(await missing.json(), { success: false, error: 'Worker bearer token is required.' })
+
     const invalid = await fetch(`${baseUrl}/evaluate`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer invalid-worker-token' },
+    })
+    assert.equal(invalid.status, 401)
+    assert.deepEqual(await invalid.json(), { success: false, error: 'Worker authentication failed.' })
+
+    const invalidAssignment = await fetch(`${baseUrl}/evaluate`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...request, assignmentId: 'unknown' }),
     })
-    assert.equal(invalid.status, 400)
-    assert.match((await invalid.json()).error, /does not support/)
+    assert.equal(invalidAssignment.status, 400)
+    assert.match((await invalidAssignment.json()).error, /does not support/)
+
+    const run = await fetch(`${baseUrl}/run`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...request, customInput: '{"values":[3,5,7]}' }),
+    })
+    assert.equal(run.status, 200)
+    assert.deepEqual(await run.json(), { status: 'completed', output: '15' })
+    assert.equal(runCalled, true)
   }, {
     dockerCommand: async () => dockerSuccess('Docker server'),
     evaluate: async (payload) => {
       if (payload.assignmentId !== request.assignmentId) throw new WorkerInputError('This Java worker does not support the requested assignment.')
       return { status: 'completed', results: request.testCases.map(() => ({ passed: true })) }
     },
+    run: async (payload) => {
+      runCalled = true
+      assert.equal(payload.customInput, '{"values":[3,5,7]}')
+      return { status: 'completed', output: '15' }
+    },
   })
+})
+
+test('worker refuses to start without a sufficiently long token', () => {
+  assert.throws(() => createJavaWorkerApp({ token: '' }), /JAVA_SANDBOX_TOKEN must contain at least 32 characters/)
+  assert.throws(() => createJavaWorkerApp({ token: 'too-short' }), /JAVA_SANDBOX_TOKEN must contain at least 32 characters/)
 })
 
 test('worker reports Docker unavailability rather than claiming health', async () => {
   await withServer(async (baseUrl) => {
-    const health = await fetch(`${baseUrl}/health`, { headers: { Authorization: `Bearer ${token}` } })
+    const health = await fetch(`${baseUrl}/health`)
     assert.equal(health.status, 503)
     assert.deepEqual(await health.json(), { available: false, reason: 'docker_daemon_unavailable' })
   }, {

@@ -1,5 +1,9 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createJavaWorkerApp } from './java-execution-worker.js'
+
+dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../../.env') })
 
 const port = Number(process.env.JAVA_WORKER_PORT || 3002)
 try {

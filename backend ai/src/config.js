@@ -1,4 +1,8 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '../.env') })
 
 export const DEV_JWT_SECRET_FALLBACK = 'dev-secret-key-change-me'
 const MIN_PRODUCTION_JWT_SECRET_LENGTH = 32
@@ -32,7 +36,7 @@ export const config = {
   aiProvider: (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'local')).toLowerCase(),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   geminiRequestTimeoutMs: positiveInteger(process.env.GEMINI_REQUEST_TIMEOUT_MS, 25000, 60000),
   geminiMaxOutputTokens: Math.max(768, positiveInteger(process.env.GEMINI_MAX_OUTPUT_TOKENS, 2048, 2048)),
   localModelUrl: process.env.LOCAL_MODEL_URL || 'http://localhost:11434',

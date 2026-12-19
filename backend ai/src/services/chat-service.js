@@ -1,6 +1,10 @@
 import { DsaTutorAgent } from '../agents/tutor-agent.js'
 import { getPublicAssignmentContext } from './assignment-context.js'
 
+function isDirectSolutionRequest(message) {
+  return /\b(full|complete|entire|final)\s+(solution|answer|code)|\b(give|write|show|provide)\s+(me\s+)?(the\s+)?(complete\s+)?(solution|answer|code)\b/i.test(message)
+}
+
 export class ChatService {
   constructor(agent = new DsaTutorAgent()) {
     this.agent = agent
@@ -21,6 +25,16 @@ export class ChatService {
         ? payload.history
         : []
     const assignmentContext = getPublicAssignmentContext(payload?.assignment_id || payload?.assignmentId)
+    if (assignmentContext && isDirectSolutionRequest(message)) {
+      return {
+        success: true,
+        response: 'I can help you reach the solution, but I will not reveal the complete code or final answer during active practice. Start with the problem data and constraints, explain what the result should represent, and I can guide the next step.',
+        fallback: true,
+        agent: 'dsa_tutor',
+        topic: assignmentContext.topic,
+        spoilerProtected: true,
+      }
+    }
 
     const result = await this.agent.respond({
       message,
@@ -45,6 +59,7 @@ export class ChatService {
       fallback: result.fallback === true,
       agent: result.agent,
       topic: result.topic,
+      spoilerProtected: result.spoilerProtected === true,
     }
   }
 }

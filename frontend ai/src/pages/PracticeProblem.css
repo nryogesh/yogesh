@@ -19,5 +19,12 @@
 .practice-solution-panel pre{max-height:420px;overflow:auto;padding:14px;border-radius:6px;background:#09090b;color:var(--text);white-space:pre-wrap}
 .practice-solution-confirm{display:grid;gap:8px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--raised)}
 .practice-solution-confirm strong{color:var(--text);font-size:13px}
+.practice-question-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.practice-description-panel,.practice-editor-panel{min-width:0}
+.practice-description-panel{height:calc(100vh - 210px);min-height:520px;display:flex;flex-direction:column;overflow:hidden}
+.practice-description-content{padding:16px;overflow-y:auto}
+.practice-editor-panel{height:calc(100vh - 210px);min-height:520px;overflow-y:auto;padding-right:2px;display:flex;flex-direction:column;gap:12px}
+.practice-solution-panel{position:sticky;top:0;z-index:2}
+@media(max-width:980px){.practice-question-grid{grid-template-columns:1fr}.practice-description-panel,.practice-editor-panel{height:auto;min-height:0}.practice-description-content{max-height:none}.practice-editor-panel{overflow-y:visible}.practice-solution-panel{position:static}}
 @media(max-width:600px){.practice-difficulty-groups{grid-template-columns:1fr}}
 @media(max-width:600px){.generated-problem{padding:18px}.generated-problem-heading h3{font-size:17px}}

@@ -79,9 +79,6 @@ export class SubmissionService {
         signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
           ? AbortSignal.timeout(1500)
           : undefined,
-        headers: {
-          Authorization: `Bearer ${this.getSandboxToken()}`,
-        },
         redirect: 'error',
       })
 
@@ -141,7 +138,7 @@ export class SubmissionService {
 
     const sandboxUrl = this.getSandboxUrl()
     if (!sandboxUrl || !this.getSandboxToken()) {
-      throw new SubmissionServiceError('Execution service unavailable. Configure and start the isolated Java worker.', 503)
+      throw new SubmissionServiceError('Execution service unavailable. Set the same JAVA_SANDBOX_TOKEN for the backend and isolated worker, then start the worker.', 503)
     }
     if (sandboxUrl.startsWith('http://') && !isLoopbackUrl(sandboxUrl)) {
       throw new SubmissionServiceError('Remote Java execution requires HTTPS for secure transport.', 503)
@@ -174,6 +171,9 @@ export class SubmissionService {
         }),
       })
       if (!response || response.ok === false) {
+        if (response?.status === 401) {
+          throw new SubmissionServiceError('The worker rejected JAVA_SANDBOX_TOKEN. Ensure the backend and worker use the same token.', 502)
+        }
         const errorText = await this.readWorkerError(response)
         throw new SubmissionServiceError(errorText || 'The Java execution service is unavailable.', response?.status || 502)
       }
@@ -253,6 +253,9 @@ export class SubmissionService {
       if (!response || response.ok === false) {
         if (response?.status === 503 || String(response?.status || '').includes('503')) {
           throw new SubmissionServiceError('Docker Desktop is unavailable. Run `docker info` to confirm the Docker daemon is healthy before evaluating Java assignments.', 503)
+        }
+        if (response?.status === 401) {
+          throw new SubmissionServiceError('The worker rejected JAVA_SANDBOX_TOKEN. Ensure the backend and worker use the same token.', 502)
         }
 
         const errorText = await this.readWorkerError(response)

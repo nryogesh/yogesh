@@ -10,8 +10,9 @@ function createProblemsRouter(problemService = new ProblemService()) {
     response.json({
       success: true,
       total: questionBank.length,
+      normal: questionBank.filter((question) => question.difficulty === 'normal').length,
       easy: questionBank.filter((question) => question.difficulty === 'easy').length,
-      intermediate: questionBank.filter((question) => question.difficulty === 'intermediate').length,
+      medium: questionBank.filter((question) => question.difficulty === 'medium').length,
       hard: questionBank.filter((question) => question.difficulty === 'hard').length,
       topics: Object.groupBy
         ? Object.groupBy(questionBank, (question) => question.topicId)

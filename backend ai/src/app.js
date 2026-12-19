@@ -29,6 +29,35 @@ export class CorsOriginError extends Error {
   }
 }
 
+export function createRateLimiter({
+  windowMs = 60_000,
+  max = 30,
+  keyGenerator = (request) => request.ip || request.socket?.remoteAddress || 'unknown',
+  now = () => Date.now(),
+} = {}) {
+  const hits = new Map()
+
+  return (request, response, next) => {
+    const key = keyGenerator(request)
+    const timestamp = now()
+    const current = hits.get(key)
+    const windowStart = timestamp - windowMs
+    const timestamps = current ? current.filter((value) => value > windowStart) : []
+
+    if (timestamps.length >= max) {
+      response.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)))
+      return response.status(429).json({
+        success: false,
+        error: 'Too many requests. Please wait before trying again.',
+      })
+    }
+
+    timestamps.push(timestamp)
+    hits.set(key, timestamps)
+    return next()
+  }
+}
+
 export function getAllowedOrigins({
   clientOrigin = config.clientOrigin,
   port = config.port,
@@ -88,6 +117,11 @@ export function createApp({
     optionsSuccessStatus: 204,
   }))
   app.use(express.json({ limit: '32kb' }))
+
+  app.use('/api/auth/login', createRateLimiter({ windowMs: 15 * 60_000, max: 10 }))
+  app.use('/api/chat', createRateLimiter({ windowMs: 60_000, max: 30 }))
+  app.use('/api/hints', createRateLimiter({ windowMs: 60_000, max: 30 }))
+  app.use('/api/submissions', createRateLimiter({ windowMs: 60_000, max: 40 }))
 
   app.get('/api', (_request, response) => {
     response.json({

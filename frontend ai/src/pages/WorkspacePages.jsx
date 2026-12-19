@@ -322,7 +322,7 @@ function Practice() {
       <PageHeader
         eyebrow="Practice & Assessment"
         title="DSA Practice Session"
-        description="Catalog: 171 questions across 19 topics (3 Easy, 3 Intermediate, and 3 Hard per topic). Evaluation is assignment-fixture dependent."
+        description="Catalog: 361 questions across 19 topics (10 normal, 3 Easy, 3 Medium, and 3 Hard per topic). Evaluation is assignment-fixture dependent."
       />
       <PracticeWorkspace
         curriculum={curriculum}

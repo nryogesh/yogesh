@@ -659,13 +659,6 @@ export function createJavaWorkerApp({
 
   const app = express()
   app.use(express.json({ limit: '32kb' }))
-  app.use((request, response, next) => {
-    if (!authorized(request, token)) {
-      return response.status(401).json({ success: false, error: 'Worker authentication failed.' })
-    }
-    next()
-  })
-
   app.get('/health', async (_request, response) => {
     const result = await dockerCommand(['info', '--format', '{{.ServerVersion}}'], {
       timeoutMs: 1500,
@@ -676,6 +669,15 @@ export function createJavaWorkerApp({
       available,
       reason: available ? null : 'docker_daemon_unavailable',
     })
+  })
+  app.use((request, response, next) => {
+    if (!request.get('authorization')) {
+      return response.status(401).json({ success: false, error: 'Worker bearer token is required.' })
+    }
+    if (!authorized(request, token)) {
+      return response.status(401).json({ success: false, error: 'Worker authentication failed.' })
+    }
+    next()
   })
 
   app.post('/evaluate', async (request, response) => {

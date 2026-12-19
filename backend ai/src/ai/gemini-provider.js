@@ -64,7 +64,7 @@ export class GeminiAIProvider extends BaseAIProvider {
   constructor() {
     super('gemini')
     this.apiKey = config.geminiApiKey || ''
-    this.defaultModel = config.geminiModel || 'gemini-2.0-flash'
+    this.defaultModel = config.geminiModel || 'gemini-2.5-flash'
   }
 
   async checkAvailability() {

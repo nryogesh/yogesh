@@ -21,6 +21,7 @@ router.post('/', async (request, response) => {
       fallback: result.fallback === true,
       agent: result.agent,
       topic: result.topic,
+      spoilerProtected: result.spoilerProtected === true,
     })
   } catch (error) {
     console.error('Chat route error:', error)

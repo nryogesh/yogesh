@@ -176,7 +176,7 @@ export default function Tutor() {
         topic: selectedTopic,
         difficulty: selectedDifficulty,
         assignmentId,
-        hintStage: Math.min(3, messages.filter((message) => message.role === 'assistant').length + 1),
+        hintStage: Math.min(5, messages.filter((message) => message.role === 'assistant').length + 1),
         conversationHistory: history,
       })
       setMessages((current) => appendTutorMessage(current, {

@@ -5,15 +5,16 @@ import express from 'express'
 import { questionBank, TOPIC_QUESTION_VARIANTS } from '../src/data/question-bank.js'
 import { problemsRouter } from '../src/routes/problems.js'
 
-test('question bank contains exactly nine questions for every existing topic', () => {
+test('question bank contains exactly 19 questions for every existing topic', () => {
   assert.equal(Object.keys(TOPIC_QUESTION_VARIANTS).length, 19)
-  assert.equal(questionBank.length, 171)
+  assert.equal(questionBank.length, 361)
 
   for (const [topicId, variants] of Object.entries(TOPIC_QUESTION_VARIANTS)) {
     const questions = questionBank.filter((question) => question.topicId === topicId)
-    assert.equal(questions.length, 9, topicId)
+    assert.equal(questions.length, 19, topicId)
+    assert.equal(questions.filter((question) => question.difficulty === 'normal').length, 10, topicId)
     assert.equal(questions.filter((question) => question.difficulty === 'easy').length, 3, topicId)
-    assert.equal(questions.filter((question) => question.difficulty === 'intermediate').length, 3, topicId)
+    assert.equal(questions.filter((question) => question.difficulty === 'medium').length, 3, topicId)
     assert.equal(questions.filter((question) => question.difficulty === 'hard').length, 3, topicId)
   }
 })
@@ -40,7 +41,7 @@ test('every catalog question includes the required learning and execution metada
   }
 })
 
-test('practice catalog API returns the complete 171-question inventory', async () => {
+test('practice catalog API returns the complete 361-question inventory', async () => {
   const app = express()
   app.use('/', problemsRouter)
   const server = createServer(app)
@@ -54,11 +55,12 @@ test('practice catalog API returns the complete 171-question inventory', async (
     const payload = await response.json()
     assert.equal(response.status, 200)
     assert.equal(payload.success, true)
-    assert.equal(payload.total, 171)
+    assert.equal(payload.total, 361)
+    assert.equal(payload.normal, 190)
     assert.equal(payload.easy, 57)
-    assert.equal(payload.intermediate, 57)
+    assert.equal(payload.medium, 57)
     assert.equal(payload.hard, 57)
-    assert.equal(payload.questions.length, 171)
+    assert.equal(payload.questions.length, 361)
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
