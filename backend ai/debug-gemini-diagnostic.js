@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { GoogleGenAI } from '@google/genai'
 
 const key = process.env.GEMINI_API_KEY
-const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
 
 if (!key || !key.trim()) {
   console.log('[GEMINI ERROR]')

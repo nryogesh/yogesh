@@ -1,7 +1,7 @@
 import 'dotenv/config'
 
 const key = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY : ''
-const model = process.env.GEMINI_MODEL ? process.env.GEMINI_MODEL : 'gemini-2.0-flash'
+const model = process.env.GEMINI_MODEL ? process.env.GEMINI_MODEL : 'gemini-3.5-flash-lite'
 const hasKey = Boolean(key && key.trim())
 
 console.log('HAS_GEMINI_KEY=' + hasKey)

@@ -29,7 +29,7 @@ ANTHROPIC_API_KEY=
 LOCAL_MODEL_URL=http://localhost:11434
 LOCAL_MODEL_NAME=llama3.1:8b
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Do not commit `.env`.
@@ -101,7 +101,7 @@ Set a Gemini API key server-side and choose an enabled model:
 ```env
 AI_PROVIDER=gemini
 GEMINI_API_KEY=<server-side-key>
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_REQUEST_TIMEOUT_MS=25000
 GEMINI_MAX_OUTPUT_TOKENS=2048
 ```
